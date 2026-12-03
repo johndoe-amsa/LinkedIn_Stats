@@ -3327,3 +3327,138 @@ td .engagement-pill--high { color: var(--color-success); }
 .empty-state--mini .empty-state__desc {
   font-size: 13px;
 }
+
+
+/* ─── Bilan annuel ──────────────────────────────────────────── */
+.annual-bar {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.annual-bar__year {
+  width: 160px;
+}
+
+.annual-bar .section-desc {
+  margin-top: 0;
+  padding-bottom: var(--space-2);
+}
+
+.annual-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: calc(var(--space-6) * -1);
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+
+.annual-note svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+/* Tableau des chiffres clés : libellés à gauche, chiffres alignés à droite */
+.annual-table td:not(:first-child),
+.annual-table th:not(:first-child) {
+  text-align: right;
+}
+
+.annual-table td:last-child,
+.annual-table th:last-child {
+  text-align: center;
+}
+
+.annual-matrix td:last-child {
+  font-family: var(--font-sans);
+}
+
+.annual-matrix .badge {
+  white-space: nowrap;
+}
+
+/* Objectifs */
+.annual-goals {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.annual-goal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.annual-goal:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.annual-goal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.annual-goal__head .ts-kpi-delta {
+  margin-top: 0;
+}
+
+.annual-goal__label {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text);
+}
+
+.annual-goal__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.annual-goal__value {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
+.annual-goal__sep {
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+
+.annual-goal__input {
+  width: 120px;
+  /* 16px : évite le zoom automatique d'iOS au focus */
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.annual-goal__bar {
+  height: 6px;
+  background: var(--color-bg-tertiary);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+
+.annual-goal__bar span {
+  display: block;
+  height: 100%;
+  background: var(--color-accent);
+  border-radius: var(--radius-full);
+}
+
+.annual-goal__hint {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
