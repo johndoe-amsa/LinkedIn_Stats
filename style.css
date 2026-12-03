@@ -3462,3 +3462,31 @@ td .engagement-pill--high { color: var(--color-success); }
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
 }
+
+/* Historique : deux vues (Bilan de l'année / Évolution) empilées comme un onglet */
+.sy-view,
+#sy-compare,
+#compare-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.sy-view[hidden],
+#compare-content[hidden] {
+  display: none;
+}
+
+/* Objectifs en pleine largeur : plusieurs colonnes sur grand écran */
+@media (min-width: 1024px) {
+  .annual-goals {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--space-6);
+  }
+  .annual-goal,
+  .annual-goal:last-child {
+    padding-bottom: 0;
+    border-bottom: none;
+  }
+}

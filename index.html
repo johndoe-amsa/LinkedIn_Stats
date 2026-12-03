@@ -253,10 +253,6 @@
             <i data-lucide="history" aria-hidden="true"></i>
             Historique
           </button>
-          <button class="tab-btn" role="tab" data-tab="annuel" aria-selected="false" title="Que retenir de l'année ?">
-            <i data-lucide="clipboard-list" aria-hidden="true"></i>
-            Bilan annuel
-          </button>
         </div>
 
         <!-- Filtres actifs : rappelés sur chaque onglet -->
@@ -972,17 +968,155 @@
         ══════════════════════════════════════════ -->
         <div class="tab-panel" id="panel-statistiques" role="tabpanel">
 
-          <!-- Mode toggle : Tendances / Comparaison -->
-          <div class="ct-mode-bar" id="sy-mode-bar" role="group" aria-label="Mode d'analyse annuelle">
-            <button class="ct-mode-toggle sy-mode-toggle is-active" data-mode="tendances" type="button" aria-pressed="true">
-              <i data-lucide="trending-up" aria-hidden="true"></i>
-              Tendances
+          <!-- Deux vues : le bilan d'une année (pour la direction) / l'évolution sur plusieurs années -->
+          <div class="ct-mode-bar" id="sy-mode-bar" role="group" aria-label="Vue de l'historique">
+            <button class="ct-mode-toggle sy-mode-toggle is-active" data-mode="bilan" type="button" aria-pressed="true">
+              <i data-lucide="clipboard-list" aria-hidden="true"></i>
+              Bilan de l'année
             </button>
-            <button class="ct-mode-toggle sy-mode-toggle" data-mode="compare" type="button" aria-pressed="false">
-              <i data-lucide="git-compare-arrows" aria-hidden="true"></i>
-              <span id="sy-compare-btn-label">Comparaison</span>
+            <button class="ct-mode-toggle sy-mode-toggle" data-mode="evolution" type="button" aria-pressed="false">
+              <i data-lucide="trending-up" aria-hidden="true"></i>
+              Évolution sur plusieurs années
             </button>
           </div>
+
+          <!-- ─── BILAN DE L'ANNÉE ───
+               Compare des années entières : ignore les filtres de la barre latérale. -->
+          <div id="sy-bilan" class="sy-view">
+            <div class="annual-bar">
+              <div class="filter-group annual-bar__year">
+                <label class="filter-group__label" for="annual-year">Année analysée</label>
+                <select class="filter-group__select" id="annual-year"></select>
+              </div>
+              <p class="section-desc" id="annual-period"></p>
+            </div>
+
+            <p class="annual-note" id="annual-filter-note" hidden>
+              <i data-lucide="info" aria-hidden="true"></i>
+              Cet onglet compare des années entières : les filtres de la barre latérale ne s'y appliquent pas.
+            </p>
+
+            <!-- À retenir : phrases générées à partir des données -->
+            <section class="takeaways" id="takeaways-annuel" hidden aria-label="À retenir">
+              <p class="takeaways__title"><i data-lucide="lightbulb" aria-hidden="true"></i>À retenir</p>
+              <ul class="takeaways__list"></ul>
+            </section>
+
+            <section class="charts-grid" aria-label="Bilan de l'année">
+
+              <!-- L'année en chiffres -->
+              <div class="chart-card chart-card--wide">
+                <div class="chart-card__header">
+                  <div>
+                    <p class="chart-card__label">L'année en chiffres</p>
+                    <h3 class="chart-card__title">Ai-je fait mieux que l'an dernier ?</h3>
+                    <p class="chart-card__desc" id="annual-summary-desc">Chaque indicateur comparé à la même période de l'année précédente.</p>
+                  </div>
+                  <div class="chart-info-wrapper">
+                    <button class="chart-info-btn" type="button" aria-label="Comment lire : Ai-je fait mieux que l'an dernier ?">
+                      <i data-lucide="info" aria-hidden="true"></i>
+                    </button>
+                    <div class="chart-info-popover" role="tooltip">
+                      <p class="chart-info-popover__title">Comment lire ce tableau</p>
+                      <div class="chart-info-popover__section">
+                        <p class="chart-info-popover__section-label">Ce que ça montre</p>
+                        <p class="chart-info-popover__text">Les chiffres clés de l'année choisie, à côté de ceux de l'année précédente sur les mêmes mois.</p>
+                      </div>
+                      <div class="chart-info-popover__section">
+                        <p class="chart-info-popover__section-label">Comment le lire</p>
+                        <p class="chart-info-popover__text">La colonne « Écart » dit si l'année progresse. Un écart de moins de 5 % est considéré comme stable.</p>
+                      </div>
+                      <div class="chart-info-popover__section">
+                        <p class="chart-info-popover__section-label">Attention à</p>
+                        <p class="chart-info-popover__text">Si l'année n'est pas finie, les deux années sont coupées au même mois, pour comparer ce qui est comparable.</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="chart-card__body chart-card__body--table">
+                  <div class="table-wrapper" id="annual-summary"></div>
+                </div>
+              </div>
+
+              <!-- Ce qui marche durablement -->
+              <div class="chart-card chart-card--wide">
+                <div class="chart-card__header">
+                  <div>
+                    <p class="chart-card__label">Année après année</p>
+                    <h3 class="chart-card__title">Qu'est-ce qui marche durablement ?</h3>
+                    <p class="chart-card__desc">Chaque case compare un post typique du groupe au post typique de son année : ×2,0 veut dire deux fois plus d'impressions qu'un post ordinaire de la même année.</p>
+                  </div>
+                  <div class="ts-tf-header-cluster">
+                    <div class="chart-card__actions" role="group" aria-label="Regrouper par">
+                      <button class="btn btn--ghost btn--sm annual-dim-toggle is-active" data-dim="theme" type="button" aria-pressed="true">Thème</button>
+                      <button class="btn btn--ghost btn--sm annual-dim-toggle" data-dim="media" type="button" aria-pressed="false">Format</button>
+                      <button class="btn btn--ghost btn--sm annual-dim-toggle" data-dim="jour" type="button" aria-pressed="false">Jour</button>
+                      <button class="btn btn--ghost btn--sm annual-dim-toggle" data-dim="creneau" type="button" aria-pressed="false">Moment</button>
+                    </div>
+                    <div class="chart-info-wrapper">
+                      <button class="chart-info-btn" type="button" aria-label="Comment lire : Qu'est-ce qui marche durablement ?">
+                        <i data-lucide="info" aria-hidden="true"></i>
+                      </button>
+                      <div class="chart-info-popover" role="tooltip">
+                        <p class="chart-info-popover__title">Comment lire ce tableau</p>
+                        <div class="chart-info-popover__section">
+                          <p class="chart-info-popover__section-label">Ce que ça montre</p>
+                          <p class="chart-info-popover__text">Pour chaque thème, format, jour ou moment de la journée : sa performance chaque année, mesurée par rapport à la normale de cette année-là. Ça permet de comparer des années où le compte n'avait pas la même taille.</p>
+                        </div>
+                        <div class="chart-info-popover__section">
+                          <p class="chart-info-popover__section-label">Comment le lire</p>
+                          <p class="chart-info-popover__text">Bleu : au-dessus de la normale. Rouge : en dessous. Un groupe qui reste bleu plusieurs années de suite marche vraiment ; un groupe bleu une seule année a peut-être eu un coup de chance.</p>
+                        </div>
+                        <div class="chart-info-popover__section">
+                          <p class="chart-info-popover__section-label">Attention à</p>
+                          <p class="chart-info-popover__text">Une case entourée de pointillés compte moins de 3 posts. Le verdict « Peu de posts » signale un groupe trop petit pour conclure. L'heure n'est connue que pour les posts récents.</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="chart-card__body chart-card__body--table">
+                  <div class="table-wrapper" id="annual-matrix"></div>
+                </div>
+              </div>
+
+              <!-- Objectifs -->
+              <div class="chart-card chart-card--wide">
+                <div class="chart-card__header">
+                  <div>
+                    <p class="chart-card__label">Objectifs</p>
+                    <h3 class="chart-card__title">Où en suis-je de mes objectifs ?</h3>
+                    <p class="chart-card__desc">Saisis tes objectifs de l'année : ils restent enregistrés dans ce navigateur.</p>
+                  </div>
+                  <div class="chart-info-wrapper">
+                    <button class="chart-info-btn" type="button" aria-label="Comment lire : Où en suis-je de mes objectifs ?">
+                      <i data-lucide="info" aria-hidden="true"></i>
+                    </button>
+                    <div class="chart-info-popover" role="tooltip">
+                      <p class="chart-info-popover__title">Comment lire ce bloc</p>
+                      <div class="chart-info-popover__section">
+                        <p class="chart-info-popover__section-label">Ce que ça montre</p>
+                        <p class="chart-info-popover__text">Le chiffre atteint pour chaque objectif, et si tu es en avance ou en retard.</p>
+                      </div>
+                      <div class="chart-info-popover__section">
+                        <p class="chart-info-popover__section-label">Comment le lire</p>
+                        <p class="chart-info-popover__text">Pour un total (impressions, posts, abonnés), le rythme attendu tient compte des mois écoulés : à fin juin, avoir fait la moitié de l'objectif, c'est être dans les temps. Pour un post typique ou un taux, on compare directement à l'objectif.</p>
+                      </div>
+                      <div class="chart-info-popover__section">
+                        <p class="chart-info-popover__section-label">Attention à</p>
+                        <p class="chart-info-popover__text">Les objectifs sont enregistrés dans ce navigateur seulement : sur un autre ordinateur, il faut les saisir à nouveau.</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="annual-goals" id="annual-goals"></div>
+              </div>
+
+            </section>
+          </div><!-- /#sy-bilan -->
+
+          <!-- ─── ÉVOLUTION SUR PLUSIEURS ANNÉES ─── -->
+          <div id="sy-evolution" class="sy-view" hidden>
 
           <!-- À retenir : phrases générées à partir des données -->
           <section class="takeaways" id="takeaways-historique" hidden aria-label="À retenir">
@@ -990,7 +1124,23 @@
             <ul class="takeaways__list"></ul>
           </section>
 
-          <!-- ─── MODE TENDANCES ─── -->
+            <!-- Year selector -->
+            <div class="compare-controls">
+              <div>
+                <p class="section-label">Années affichées</p>
+                <h3 class="compare-controls__title">Choisis les années à afficher</h3>
+              </div>
+              <div class="year-pills" id="compare-year-pills" role="group" aria-label="Sélection des années à comparer"></div>
+            </div>
+
+            <!-- Empty state -->
+            <div class="empty-state" id="compare-empty" hidden>
+              <i data-lucide="git-compare-arrows" aria-hidden="true"></i>
+              <p class="empty-state__title">Choisis au moins 2 années</p>
+              <p class="empty-state__desc">Les graphiques de comparaison mois par mois apparaissent dès que 2 années sont choisies.</p>
+            </div>
+
+          <!-- Tendances année par année -->
           <div id="sy-tendances">
             <section class="charts-grid" aria-label="Statistiques par année">
 
@@ -1003,11 +1153,6 @@
                     <p class="chart-card__desc">Nombre de posts cumulés depuis janvier, une courbe par année.</p>
                   </div>
                   <div class="ts-tf-header-cluster">
-                    <div class="chart-card__actions">
-                      <button class="btn btn--secondary" id="sy-goto-compare" type="button" title="Comparer les années entre elles">
-                        Comparer <i data-lucide="arrow-right" aria-hidden="true"></i>
-                      </button>
-                    </div>
                     <div class="chart-info-wrapper">
                       <button class="chart-info-btn" type="button" aria-label="Comment lire : Est-ce que je publie plus que les années précédentes ?">
                         <i data-lucide="info" aria-hidden="true"></i>
@@ -1149,109 +1294,18 @@
             </section>
           </div><!-- /#sy-tendances -->
 
-          <!-- ─── MODE COMPARAISON ─── -->
-          <div id="sy-compare" hidden>
-
-            <!-- Year selector -->
-            <div class="compare-controls">
-              <div>
-                <p class="section-label">Périodes</p>
-                <h3 class="compare-controls__title">Sélectionnez les années à comparer</h3>
-              </div>
-              <div class="year-pills" id="compare-year-pills" role="group" aria-label="Sélection des années à comparer"></div>
-            </div>
-
-            <!-- Empty state -->
-            <div class="empty-state" id="compare-empty" hidden>
-              <i data-lucide="git-compare-arrows" aria-hidden="true"></i>
-              <p class="empty-state__title">Sélectionnez au moins 2 années</p>
-              <p class="empty-state__desc">Activez les années à comparer via les pills ci-dessus.</p>
-            </div>
+          <!-- Comparaison mois par mois des années choisies -->
+          <div id="sy-compare">
 
             <!-- Main comparison content -->
             <div id="compare-content">
 
               <!-- KPI cards per year -->
-              <div class="compare-kpis" id="compare-kpis" aria-label="KPIs par année"></div>
-
-              <!-- Delta table (2 years only) -->
-              <section id="compare-delta-section">
-                <div class="chart-card chart-card--wide">
-                  <div class="chart-card__header">
-                    <div>
-                      <p class="chart-card__label">Année contre année</p>
-                      <h3 class="chart-card__title" id="compare-delta-title">Comparaison des deux années</h3>
-                      <p class="chart-card__desc">Chaque ligne compare un indicateur entre les deux années sélectionnées.</p>
-                    </div>
-                    <div class="chart-info-wrapper">
-                      <button class="chart-info-btn" type="button" aria-label="Comment lire : Comparaison des deux années">
-                        <i data-lucide="info" aria-hidden="true"></i>
-                      </button>
-                      <div class="chart-info-popover" role="tooltip">
-                        <p class="chart-info-popover__title">Comment lire ce tableau</p>
-                        <div class="chart-info-popover__section">
-                          <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                          <p class="chart-info-popover__text">Les principaux indicateurs des deux années côte à côte : nombre de posts, impressions, post typique, engagement, taux de clics et actions totales.</p>
-                        </div>
-                        <div class="chart-info-popover__section">
-                          <p class="chart-info-popover__section-label">Comment le lire</p>
-                          <p class="chart-info-popover__text">La barre montre la part de chacun. Le badge indique qui est en tête et de combien, en pourcentage. « ≈ égal » : moins de 0,5 % d'écart.</p>
-                        </div>
-                        <div class="chart-info-popover__section">
-                          <p class="chart-info-popover__section-label">Attention à</p>
-                          <p class="chart-info-popover__text">Les totaux (posts, impressions, actions) dépendent du nombre de posts : si l'un des années a beaucoup moins de posts, compare plutôt les taux et le post typique.</p>
-                        </div>
-                        <div class="chart-info-popover__section chart-info-popover__section--more">
-                          <p class="chart-info-popover__section-label">Pour aller plus loin</p>
-                          <p class="chart-info-popover__text">« Post typique » = la médiane : la moitié des posts font mieux, l'autre moitié moins. Contrairement à la moyenne, un post viral ne la fait pas bondir.</p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  <div class="chart-card__body chart-card__body--table">
-                    <div class="table-wrapper" id="compare-delta-table"></div>
-                  </div>
-                </div>
-              </section>
+              <div class="compare-kpis is-detail" id="compare-kpis" aria-label="KPIs par année"></div>
 
               <!-- Charts -->
               <section class="charts-grid" aria-label="Graphiques de comparaison">
 
-                <!-- Cumulative YTD line chart -->
-                <div class="chart-card is-detail">
-                  <div class="chart-card__header">
-                    <div>
-                      <p class="chart-card__label">Rythme annuel</p>
-                      <h3 class="chart-card__title">Est-ce que je publie plus que l'an dernier ?</h3>
-                      <p class="chart-card__desc">Nombre de posts cumulés depuis janvier, pour les années sélectionnées.</p>
-                    </div>
-                    <div class="chart-info-wrapper">
-                      <button class="chart-info-btn" type="button" aria-label="Comment lire : Est-ce que je publie plus que l'an dernier ?">
-                        <i data-lucide="info" aria-hidden="true"></i>
-                      </button>
-                      <div class="chart-info-popover" role="tooltip">
-                        <p class="chart-info-popover__title">Comment lire ce graphique</p>
-                        <div class="chart-info-popover__section">
-                          <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                          <p class="chart-info-popover__text">Pour chaque année, le nombre de posts publiés depuis le 1er janvier, mois après mois.</p>
-                        </div>
-                        <div class="chart-info-popover__section">
-                          <p class="chart-info-popover__section-label">Comment le lire</p>
-                          <p class="chart-info-popover__text">Une courbe au-dessus des autres au même mois : tu avais publié davantage à cette date. Une pente raide = mois très actif ; un palier = mois sans publication.</p>
-                        </div>
-                        <div class="chart-info-popover__section">
-                          <p class="chart-info-popover__section-label">Attention à</p>
-                          <p class="chart-info-popover__text">L'année en cours s'arrête au dernier mois publié : compare-la aux mêmes mois des autres années.</p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                  <div class="chart-card__body">
-                    <canvas id="chart-compare-posts" aria-label="Courbe cumulative des publications par année et par mois"></canvas>
-                  </div>
-                </div>
-
-                <!-- Impressions distribution scatter -->
                 <div class="chart-card is-detail">
                   <div class="chart-card__header">
                     <div>
@@ -1405,175 +1459,9 @@
 
           </div><!-- /#sy-compare -->
 
+          </div><!-- /#sy-evolution -->
+
         </div><!-- /#panel-statistiques -->
-
-        <!-- ══════════════════════════════════════════
-             BILAN ANNUEL — Que retenir de l'année ?
-             Compare des années entières : ignore les filtres de la barre latérale.
-        ══════════════════════════════════════════ -->
-        <div class="tab-panel" id="panel-annuel" role="tabpanel">
-
-          <div class="annual-bar">
-            <div class="filter-group annual-bar__year">
-              <label class="filter-group__label" for="annual-year">Année analysée</label>
-              <select class="filter-group__select" id="annual-year"></select>
-            </div>
-            <p class="section-desc" id="annual-period"></p>
-          </div>
-
-          <p class="annual-note" id="annual-filter-note" hidden>
-            <i data-lucide="info" aria-hidden="true"></i>
-            Cet onglet compare des années entières : les filtres de la barre latérale ne s'y appliquent pas.
-          </p>
-
-          <!-- À retenir : phrases générées à partir des données -->
-          <section class="takeaways" id="takeaways-annuel" hidden aria-label="À retenir">
-            <p class="takeaways__title"><i data-lucide="lightbulb" aria-hidden="true"></i>À retenir</p>
-            <ul class="takeaways__list"></ul>
-          </section>
-
-          <section class="charts-grid" aria-label="Bilan annuel">
-
-            <!-- L'année en chiffres -->
-            <div class="chart-card chart-card--wide">
-              <div class="chart-card__header">
-                <div>
-                  <p class="chart-card__label">L'année en chiffres</p>
-                  <h3 class="chart-card__title">Ai-je fait mieux que l'an dernier ?</h3>
-                  <p class="chart-card__desc" id="annual-summary-desc">Chaque indicateur comparé à la même période de l'année précédente.</p>
-                </div>
-                <div class="chart-info-wrapper">
-                  <button class="chart-info-btn" type="button" aria-label="Comment lire : Ai-je fait mieux que l'an dernier ?">
-                    <i data-lucide="info" aria-hidden="true"></i>
-                  </button>
-                  <div class="chart-info-popover" role="tooltip">
-                    <p class="chart-info-popover__title">Comment lire ce tableau</p>
-                    <div class="chart-info-popover__section">
-                      <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                      <p class="chart-info-popover__text">Les chiffres clés de l'année choisie, à côté de ceux de l'année précédente sur les mêmes mois.</p>
-                    </div>
-                    <div class="chart-info-popover__section">
-                      <p class="chart-info-popover__section-label">Comment le lire</p>
-                      <p class="chart-info-popover__text">La colonne « Écart » dit si l'année progresse. Un écart de moins de 5 % est considéré comme stable.</p>
-                    </div>
-                    <div class="chart-info-popover__section">
-                      <p class="chart-info-popover__section-label">Attention à</p>
-                      <p class="chart-info-popover__text">Si l'année n'est pas finie, les deux années sont coupées au même mois, pour comparer ce qui est comparable.</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div class="chart-card__body chart-card__body--table">
-                <div class="table-wrapper" id="annual-summary"></div>
-              </div>
-            </div>
-
-            <!-- Ce qui marche durablement -->
-            <div class="chart-card chart-card--wide">
-              <div class="chart-card__header">
-                <div>
-                  <p class="chart-card__label">Année après année</p>
-                  <h3 class="chart-card__title">Qu'est-ce qui marche durablement ?</h3>
-                  <p class="chart-card__desc">Chaque case compare un post typique du groupe au post typique de son année : ×2,0 veut dire deux fois plus d'impressions qu'un post ordinaire de la même année.</p>
-                </div>
-                <div class="ts-tf-header-cluster">
-                  <div class="chart-card__actions" role="group" aria-label="Regrouper par">
-                    <button class="btn btn--ghost btn--sm annual-dim-toggle is-active" data-dim="theme" type="button" aria-pressed="true">Thème</button>
-                    <button class="btn btn--ghost btn--sm annual-dim-toggle" data-dim="media" type="button" aria-pressed="false">Format</button>
-                    <button class="btn btn--ghost btn--sm annual-dim-toggle" data-dim="jour" type="button" aria-pressed="false">Jour</button>
-                    <button class="btn btn--ghost btn--sm annual-dim-toggle" data-dim="creneau" type="button" aria-pressed="false">Moment</button>
-                  </div>
-                  <div class="chart-info-wrapper">
-                    <button class="chart-info-btn" type="button" aria-label="Comment lire : Qu'est-ce qui marche durablement ?">
-                      <i data-lucide="info" aria-hidden="true"></i>
-                    </button>
-                    <div class="chart-info-popover" role="tooltip">
-                      <p class="chart-info-popover__title">Comment lire ce tableau</p>
-                      <div class="chart-info-popover__section">
-                        <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                        <p class="chart-info-popover__text">Pour chaque thème, format, jour ou moment de la journée : sa performance chaque année, mesurée par rapport à la normale de cette année-là. Ça permet de comparer des années où le compte n'avait pas la même taille.</p>
-                      </div>
-                      <div class="chart-info-popover__section">
-                        <p class="chart-info-popover__section-label">Comment le lire</p>
-                        <p class="chart-info-popover__text">Bleu : au-dessus de la normale. Rouge : en dessous. Un groupe qui reste bleu plusieurs années de suite marche vraiment ; un groupe bleu une seule année a peut-être eu un coup de chance.</p>
-                      </div>
-                      <div class="chart-info-popover__section">
-                        <p class="chart-info-popover__section-label">Attention à</p>
-                        <p class="chart-info-popover__text">Une case entourée de pointillés compte moins de 3 posts. Le verdict « Peu de posts » signale un groupe trop petit pour conclure. L'heure n'est connue que pour les posts récents.</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div class="chart-card__body chart-card__body--table">
-                <div class="table-wrapper" id="annual-matrix"></div>
-              </div>
-            </div>
-
-            <!-- D'où viennent les impressions -->
-            <div class="chart-card">
-              <div class="chart-card__header">
-                <div>
-                  <p class="chart-card__label">Temps forts</p>
-                  <h3 class="chart-card__title">D'où viennent les impressions de l'année ?</h3>
-                  <p class="chart-card__desc">Impressions par mois, comparées à l'année précédente.</p>
-                </div>
-                <div class="chart-info-wrapper">
-                  <button class="chart-info-btn" type="button" aria-label="Comment lire : D'où viennent les impressions de l'année ?">
-                    <i data-lucide="info" aria-hidden="true"></i>
-                  </button>
-                  <div class="chart-info-popover" role="tooltip">
-                    <p class="chart-info-popover__title">Comment lire ce graphique</p>
-                    <div class="chart-info-popover__section">
-                      <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                      <p class="chart-info-popover__text">Le total des impressions de chaque mois, pour l'année choisie et la précédente.</p>
-                    </div>
-                    <div class="chart-info-popover__section">
-                      <p class="chart-info-popover__section-label">Comment le lire</p>
-                      <p class="chart-info-popover__text">Une barre beaucoup plus haute que les autres signale un temps fort (salon, événement). Si un ou deux mois font l'essentiel de l'année, le reste du calendrier a du potentiel.</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div class="chart-card__body">
-                <canvas id="chart-annual-months" aria-label="Impressions par mois, année choisie et année précédente"></canvas>
-              </div>
-            </div>
-
-            <!-- Objectifs -->
-            <div class="chart-card">
-              <div class="chart-card__header">
-                <div>
-                  <p class="chart-card__label">Objectifs</p>
-                  <h3 class="chart-card__title">Où en suis-je de mes objectifs ?</h3>
-                  <p class="chart-card__desc">Saisis tes objectifs de l'année : ils restent enregistrés dans ce navigateur.</p>
-                </div>
-                <div class="chart-info-wrapper">
-                  <button class="chart-info-btn" type="button" aria-label="Comment lire : Où en suis-je de mes objectifs ?">
-                    <i data-lucide="info" aria-hidden="true"></i>
-                  </button>
-                  <div class="chart-info-popover" role="tooltip">
-                    <p class="chart-info-popover__title">Comment lire ce bloc</p>
-                    <div class="chart-info-popover__section">
-                      <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                      <p class="chart-info-popover__text">Le chiffre atteint pour chaque objectif, et si tu es en avance ou en retard.</p>
-                    </div>
-                    <div class="chart-info-popover__section">
-                      <p class="chart-info-popover__section-label">Comment le lire</p>
-                      <p class="chart-info-popover__text">Pour un total (impressions, posts, abonnés), le rythme attendu tient compte des mois écoulés : à fin juin, avoir fait la moitié de l'objectif, c'est être dans les temps. Pour un post typique ou un taux, on compare directement à l'objectif.</p>
-                    </div>
-                    <div class="chart-info-popover__section">
-                      <p class="chart-info-popover__section-label">Attention à</p>
-                      <p class="chart-info-popover__text">Les objectifs sont enregistrés dans ce navigateur seulement : sur un autre ordinateur, il faut les saisir à nouveau.</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div class="annual-goals" id="annual-goals"></div>
-            </div>
-
-          </section>
-        </div><!-- /#panel-annuel -->
 
         <!-- ══════════════════════════════════════════
              CONTENUS — Quels sujets et formats marchent ? (ex-Thèmes + Matrice)

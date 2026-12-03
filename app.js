@@ -46,7 +46,7 @@ const state = {
   compareThemes: [],
 
   /* Années tab: mode toggle */
-  statsMode: 'tendances',  // 'tendances' | 'compare'
+  statsMode: 'bilan',      // 'bilan' | 'evolution'
 
   /* Thèmes tab: mode toggle + selected theme for analyse */
   themeMode:  'overview',  // 'overview' | 'analyse' | 'compare'
@@ -505,7 +505,7 @@ function initDashboard() {
     });
   });
 
-  /* Années tab — mode toggle (Tendances / Comparaison) */
+  /* Historique — vue Bilan de l'année / Évolution sur plusieurs années */
   document.querySelectorAll('.sy-mode-toggle').forEach(btn => {
     btn.addEventListener('click', () => {
       state.statsMode = btn.dataset.mode;
@@ -513,14 +513,6 @@ function initDashboard() {
     });
   });
 
-  /* Années tab — CTA "Comparer →" depuis le chart YTD */
-  const gotoCompareBtn = document.getElementById('sy-goto-compare');
-  if (gotoCompareBtn) {
-    gotoCompareBtn.addEventListener('click', () => {
-      state.statsMode = 'compare';
-      renderStatsPanel(state.filteredData);
-    });
-  }
 
   /* Contenus — mode toggle (Tous les sujets / Un thème / Deux thèmes).
      Limité à la barre de Thèmes : les boutons d'Années portent aussi la classe
@@ -697,6 +689,7 @@ function resetDashboard() {
   state.themeStats = '';
   state.annualYear = null;
   state.annualDim = 'theme';
+  state.statsMode = 'bilan';
   state.charts = {};
 
   $('dashboard-screen').hidden = true;
@@ -719,8 +712,7 @@ const TAB_META = {
   'compare-themes': { label: 'Contenus',       title: 'Quels sujets et formats marchent ?' },
   entonnoir:        { label: 'Réactions',      title: 'Comment les gens réagissent-ils ?' },
   calendrier:       { label: 'Calendrier',     title: 'Quand et à quel rythme publier ?' },
-  statistiques:     { label: 'Historique',     title: "Est-ce que je progresse d'année en année ?" },
-  annuel:           { label: 'Bilan annuel',   title: "Que retenir de l'année ?" },
+  statistiques:     { label: 'Historique',     title: "Que retenir de l'année ?" },
 };
 
 /* Question affichée selon le mode des onglets à plusieurs vues */
@@ -730,8 +722,8 @@ const CONTENUS_TITLES = {
   compare:  'Quel thème marche le mieux ?',
 };
 const HISTORIQUE_TITLES = {
-  tendances: "Est-ce que je progresse d'année en année ?",
-  compare:   'Comment se comparent mes années ?',
+  bilan:     "Que retenir de l'année ?",
+  evolution: "Est-ce que je progresse d'année en année ?",
 };
 
 function switchTab(tabId) {
@@ -764,7 +756,6 @@ function renderActiveTab() {
     case 'statistiques': renderStatsPanel(data); break;
     case 'compare-themes':  renderThemePanel(data);      break;
     case 'abonnes':         renderAbonnesPanel();        break;
-    case 'annuel':          renderAnnuel();              break;
   }
   lucide.createIcons({ attrs: { 'stroke-width': '2' } });
   updateViewHint();
@@ -2417,47 +2408,48 @@ function buildYearColorMap(data) {
 }
 
 /**
- * Point d'entrée — dispatche vers renderStatistiques() ou renderComparaison()
- * selon state.statsMode.
+ * Point d'entrée de l'Historique : deux vues.
+ * - Bilan de l'année : une année face à la précédente, pour préparer le bilan
+ *   (ignore les filtres de la barre latérale, voir renderAnnuel).
+ * - Évolution : tendances et comparaison mois par mois des années choisies.
  */
 function renderStatsPanel(data) {
-  renderTakeaways('historique', takeawaysHistorique(data));
-  renderStatsModeToggle(data);
+  renderStatsModeToggle();
+  const bilan = state.statsMode === 'bilan';
+  $('sy-bilan').hidden = !bilan;
+  $('sy-evolution').hidden = bilan;
+  $('tab-section-title').textContent = HISTORIQUE_TITLES[state.statsMode];
 
-  const tendancesSection = document.getElementById('sy-tendances');
-  const compareSection   = document.getElementById('sy-compare');
+  if (bilan) renderAnnuel();
+  else renderEvolution(data);
 
-  if (state.statsMode === 'tendances') {
-    if (tendancesSection) tendancesSection.hidden = false;
-    if (compareSection)   compareSection.hidden   = true;
-    $('tab-section-title').textContent = HISTORIQUE_TITLES.tendances;
-    renderStatistiques(data);
-  } else {
-    if (tendancesSection) tendancesSection.hidden = true;
-    if (compareSection)   compareSection.hidden   = false;
-    $('tab-section-title').textContent = HISTORIQUE_TITLES.compare;
-    renderComparaison(data);
-  }
   if (window.lucide) lucide.createIcons({ attrs: { 'stroke-width': '2' } });
   updateViewHint();
 }
 
-function renderStatsModeToggle(data) {
-  const bar = document.getElementById('sy-mode-bar');
-  if (!bar) return;
-
-  bar.querySelectorAll('.sy-mode-toggle').forEach(btn => {
+function renderStatsModeToggle() {
+  document.querySelectorAll('#sy-mode-bar .sy-mode-toggle').forEach(btn => {
     const active = btn.dataset.mode === state.statsMode;
     btn.classList.toggle('is-active', active);
     btn.setAttribute('aria-pressed', active);
   });
+}
 
-  /* Badge dynamique sur le bouton Comparaison */
-  const badgeEl = document.getElementById('sy-compare-btn-label');
-  if (badgeEl && data) {
-    const count = state.compareYears.length;
-    badgeEl.textContent = count >= 2 ? `Comparaison · ${count}` : 'Comparaison';
+/* Vue Évolution : les pastilles d'années filtrent toute la vue ; les
+   graphiques mois par mois demandent au moins 2 années. */
+function renderEvolution(data) {
+  const { allYears, yearColorMap } = buildYearColorMap(data);
+  if (state.compareYears.length === 0 || state.compareYears.every(y => !allYears.includes(y))) {
+    state.compareYears = [...allYears];
+  } else {
+    state.compareYears = state.compareYears.filter(y => allYears.includes(y));
   }
+  renderYearPills(allYears, yearColorMap);
+
+  const shown = data.filter(d => state.compareYears.includes(d.date.getFullYear()));
+  renderTakeaways('historique', takeawaysHistorique(shown));
+  renderStatistiques(shown);
+  renderComparaison(shown, yearColorMap);
 }
 
 const MONTH_LABELS = ['janv', 'févr', 'mars', 'avr', 'mai', 'juin', 'juil', 'août', 'sept', 'oct', 'nov', 'déc'];
@@ -2863,24 +2855,12 @@ function renderHeatmapJourHeure(data) {
    TAB 6: COMPARAISON MULTI-ANNÉES
    ═══════════════════════════════════════════════════════════════ */
 
-function renderComparaison(data) {
-  const { allYears, yearColorMap } = buildYearColorMap(data);
-
-  /* Init or prune selected years */
-  if (state.compareYears.length === 0 || state.compareYears.every(y => !allYears.includes(y))) {
-    state.compareYears = [...allYears];
-  } else {
-    state.compareYears = state.compareYears.filter(y => allYears.includes(y));
-  }
-
-  renderYearPills(allYears, yearColorMap);
-
+function renderComparaison(data, yearColorMap) {
   const selected = state.compareYears.slice().sort((a, b) => a - b);
   const hasEnough = selected.length >= 2;
 
   $('compare-content').hidden = !hasEnough;
   $('compare-empty').hidden = hasEnough;
-
   if (!hasEnough) return;
 
   const yearDataMap = {};
@@ -2889,17 +2869,6 @@ function renderComparaison(data) {
   });
 
   renderCompareKPIs(yearDataMap, selected, yearColorMap);
-
-  const deltaSection = $('compare-delta-section');
-  if (selected.length === 2) {
-    deltaSection.hidden = false;
-    $('compare-delta-title').textContent = `${selected[1]} comparé à ${selected[0]}`;
-    renderCompareDelta(yearDataMap, selected[0], selected[1], yearColorMap);
-  } else {
-    deltaSection.hidden = true;
-  }
-
-  renderComparePostsChart(yearDataMap, selected, yearColorMap);
   renderCompareDistImpressionsChart(yearDataMap, selected, yearColorMap);
   renderCompareRadarChart(yearDataMap, selected, yearColorMap);
   renderCompareTrendChart(yearDataMap, selected, yearColorMap);
@@ -2923,9 +2892,7 @@ function renderYearPills(allYears, yearColorMap) {
       } else {
         state.compareYears.push(y);
       }
-      renderStatsModeToggle(state.filteredData);
-      renderComparaison(state.filteredData);
-      updateViewHint();
+      renderStatsPanel(state.filteredData);
     });
   });
 }
@@ -2960,67 +2927,6 @@ function renderCompareKPIs(yearDataMap, years, yearColorMap) {
   }).join('');
 }
 
-function renderComparePostsChart(yearDataMap, years, yearColorMap) {
-  destroyChart('chart-compare-posts');
-  if (!years.length) return;
-
-  /* Build monthly counts then cumulative sums for each selected year */
-  const datasets = years.map((year, i) => {
-    const monthly = new Array(12).fill(0);
-    yearDataMap[year].forEach(d => {
-      if (d.date) monthly[d.date.getMonth()]++;
-    });
-
-    /* Cumulative sum, trimmed at last month with data */
-    let lastNonZero = 11;
-    while (lastNonZero > 0 && monthly[lastNonZero] === 0) lastNonZero--;
-    const cumul = [];
-    let acc = 0;
-    for (let m = 0; m <= lastNonZero; m++) {
-      acc += monthly[m];
-      cumul.push(acc);
-    }
-
-    const color = yearColorMap[year];
-    return {
-      label: String(year),
-      data: cumul,
-      borderColor: color,
-      backgroundColor: 'transparent',
-      pointBackgroundColor: color,
-      pointStyle: 'circle',
-      pointRadius: lastPointRadius(),
-      pointHoverRadius: 4,
-      borderWidth: 2,
-      tension: 0,
-    };
-  });
-
-  const ctx = $('chart-compare-posts').getContext('2d');
-  state.charts['chart-compare-posts'] = new Chart(ctx, {
-    type: 'line',
-    data: { labels: MONTH_LABELS, datasets },
-    options: {
-      responsive: true,
-      maintainAspectRatio: true,
-      interaction: { mode: 'index', intersect: false },
-      plugins: {
-        legend: legendSpec('top', 'end'),
-        tooltip: {
-          ...tooltipBase(),
-          callbacks: {
-            title: (items) => MONTH_LABELS[items[0].dataIndex],
-            label: (item) => ` ${item.dataset.label} : ${item.parsed.y} publication${item.parsed.y > 1 ? 's' : ''}`,
-          },
-        },
-      },
-      scales: {
-        x: scaleX({ ticks: { color: C.muted() } }),
-        y: scaleY({ beginAtZero: true, ticks: { color: C.muted(), stepSize: 1, precision: 0 } }),
-      },
-    },
-  });
-}
 
 function renderCompareDistImpressionsChart(yearDataMap, years, yearColorMap) {
   destroyChart('chart-compare-dist-impressions');
@@ -3292,73 +3198,6 @@ function renderCompareReachChart(yearDataMap, years, yearColorMap) {
   });
 }
 
-function renderCompareDelta(yearDataMap, yearA, yearB, yearColorMap) {
-  const dA = yearDataMap[yearA];
-  const dB = yearDataMap[yearB];
-  const colorA = yearColorMap[yearA];
-  const colorB = yearColorMap[yearB];
-
-  const metrics = [
-    { label: 'Publications',        valA: dA.length,                                           valB: dB.length,                                           fmtFn: fmt    },
-    { label: 'Impressions totales', valA: sum(dA, 'impressions'),                               valB: sum(dB, 'impressions'),                               fmtFn: fmtK   },
-    { label: 'Impressions (post typique)', valA: median(dA.map(d => d.impressions)), valB: median(dB.map(d => d.impressions)), fmtFn: fmtK },
-    { label: 'Engagement moyen',    valA: avg(dA, 'tauxEngagement'),                            valB: avg(dB, 'tauxEngagement'),                            fmtFn: fmtPct },
-    { label: 'Taux de clics moyen', valA: avg(dA, 'tauxClics'),                                 valB: avg(dB, 'tauxClics'),                                 fmtFn: fmtPct },
-    { label: 'Actions totales',     valA: sum(dA, 'totalInteractions'),                         valB: sum(dB, 'totalInteractions'),                         fmtFn: fmt    },
-  ];
-
-  const rows = metrics.map(m => {
-    /* Proportional split bar — minimum 3% per side so it's always visible */
-    const total = m.valA + m.valB;
-    const pctA  = total > 0 ? Math.max((m.valA / total) * 100, 3) : 50;
-    const pctB  = total > 0 ? Math.max((m.valB / total) * 100, 3) : 50;
-
-    /* Advantage badge: who wins and by how much */
-    let badgeHtml;
-    if (m.valA === 0 && m.valB === 0) {
-      badgeHtml = `<span class="ct-adv-badge ct-adv-badge--neutral">—</span>`;
-    } else if (Math.abs(m.valA - m.valB) / Math.max(Math.abs(m.valA), Math.abs(m.valB)) <= 0.005) {
-      badgeHtml = `<span class="ct-adv-badge ct-adv-badge--neutral">≈ égal</span>`;
-    } else if (m.valA >= m.valB) {
-      const diff = m.valB === 0 ? 100 : ((m.valA - m.valB) / Math.abs(m.valB)) * 100;
-      badgeHtml = `<span class="ct-adv-badge" style="color:${colorA}">${yearA}&nbsp;+${fmtDec(diff)}&thinsp;%</span>`;
-    } else {
-      const diff = m.valA === 0 ? 100 : ((m.valB - m.valA) / Math.abs(m.valA)) * 100;
-      badgeHtml = `<span class="ct-adv-badge" style="color:${colorB}">${yearB}&nbsp;+${fmtDec(diff)}&thinsp;%</span>`;
-    }
-
-    return `<tr>
-      <td class="ct-delta-metric">${escHtml(m.label)}</td>
-      <td class="ct-delta-val text-right">${m.fmtFn(m.valA)}</td>
-      <td class="ct-delta-split">
-        <div class="ct-split-bar">
-          <div class="ct-split-bar__seg" style="width:${pctA.toFixed(1)}%;background:${colorA}"></div>
-          <div class="ct-split-bar__seg" style="width:${pctB.toFixed(1)}%;background:${colorB}"></div>
-        </div>
-      </td>
-      <td class="ct-delta-val text-right">${m.fmtFn(m.valB)}</td>
-      <td class="ct-delta-adv text-right">${badgeHtml}</td>
-    </tr>`;
-  }).join('');
-
-  $('compare-delta-table').innerHTML = `
-    <table class="data-table" style="width:100%">
-      <thead>
-        <tr>
-          <th>Métrique</th>
-          <th class="text-right">
-            <span class="ct-th-theme" style="--theme-color:${colorA}"><span class="ct-th-dot"></span>${yearA}</span>
-          </th>
-          <th class="ct-delta-split-th">Répartition</th>
-          <th class="text-right">
-            <span class="ct-th-theme" style="--theme-color:${colorB}"><span class="ct-th-dot"></span>${yearB}</span>
-          </th>
-          <th class="text-right">Avantage</th>
-        </tr>
-      </thead>
-      <tbody>${rows}</tbody>
-    </table>`;
-}
 
 
 /* ═══════════════════════════════════════════════════════════════
@@ -5136,7 +4975,6 @@ function renderAnnuel() {
 
   renderAnnualSummary(p, mCur, mPrev);
   renderAnnualMatrix(p.year);
-  renderAnnualMonthsChart(p);
   renderAnnualGoals(p, mCur);
   renderTakeaways('annuel', takeawaysAnnuel(p, cur, mCur, mPrev));
 }
@@ -5266,51 +5104,6 @@ function renderAnnualMatrix(endYear) {
     (hasThin ? THIN_LEGEND : '');
 }
 
-function renderAnnualMonthsChart(p) {
-  const id = 'chart-annual-months';
-  destroyChart(id);
-  const byMonth = year => {
-    const imp = Array(12).fill(0), n = Array(12).fill(0);
-    state.rawData.filter(d => yearOf(d) === year).forEach(d => { imp[d.date.getMonth()] += d.impressions; n[d.date.getMonth()]++; });
-    return { imp, n };
-  };
-  const cur = byMonth(p.year), prev = byMonth(p.prev);
-  const months = p.complete ? 12 : p.lastMonth + 1;
-  const totalCur = cur.imp.reduce((a, b) => a + b, 0);
-  const colors = DATA_COLORS();
-  const hasPrev = prev.n.some(Boolean);
-
-  const datasets = [];
-  if (hasPrev) datasets.push({ label: String(p.prev), data: prev.imp, backgroundColor: hexToRgba(colors[1], 0.55), borderRadius: 4, counts: prev.n });
-  datasets.push({ label: String(p.year), data: cur.imp.slice(0, months), backgroundColor: colors[0], borderRadius: 4, counts: cur.n });
-
-  state.charts[id] = new Chart($(id).getContext('2d'), {
-    type: 'bar',
-    data: { labels: MONTH_LABELS, datasets },
-    options: {
-      responsive: true,
-      maintainAspectRatio: true,
-      plugins: {
-        legend: legendSpec(),
-        tooltip: {
-          ...tooltipBase(),
-          callbacks: {
-            label: item => {
-              const n = item.dataset.counts[item.dataIndex];
-              const base = ` ${item.dataset.label} : ${fmt(item.parsed.y)} impressions, ${postsLabel(n)}`;
-              return item.dataset.label === String(p.year) && totalCur
-                ? `${base} (${fmtDec(item.parsed.y / totalCur * 100, 0)} % de l'année)` : base;
-            },
-          },
-        },
-      },
-      scales: {
-        x: scaleX({ ticks: { color: C.muted() } }),
-        y: scaleY({ beginAtZero: true, ticks: { color: C.muted(), callback: v => fmtK(v) } }),
-      },
-    },
-  });
-}
 
 /* ── Objectifs : enregistrés dans ce navigateur, par année ── */
 const GOAL_ROWS = [
