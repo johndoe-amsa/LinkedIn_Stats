@@ -4866,7 +4866,9 @@ function groupBy(arr, key) {
 }
 
 /* ═══════════════════════════════════════════════════════════════
-   TAB — BILAN ANNUEL : que retenir de l'année ?
+   HISTORIQUE — BILAN DE L'ANNÉE : que retenir de l'année ?
+   Suit le plan d'un bilan pour la direction : chiffres clés, long terme,
+   temps forts, ce qui marche durablement, engagement, objectifs.
    Compare des années entières (ou les mêmes mois quand l'année est en
    cours) : les filtres de la barre latérale ne s'appliquent pas ici.
    ═══════════════════════════════════════════════════════════════ */
@@ -4882,12 +4884,15 @@ const SUGGESTED_GOALS = {
   2027: { posts: 75, impressions: 120000, typique: 1400, horsClics: 3.4, commentaires: 120, abonnes: 400 },
 };
 
+const MONTHS_LONG = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const yearOf = d => d.date.getFullYear();
+const quoted = txt => `« ${escHtml(txt)} »`;
+const postsOfYear = y => state.rawData.filter(d => yearOf(d) === y);
 
 /* Période comparée : l'année entière si elle est finie, sinon de janvier au
    dernier mois publié, appliqué aussi à l'année précédente. */
 function annualPeriod(year) {
-  const inYear = state.rawData.filter(d => yearOf(d) === year);
+  const inYear = postsOfYear(year);
   const complete = year < new Date().getFullYear() || inYear.length === 0;
   const lastMonth = complete ? 11 : Math.max(...inYear.map(d => d.date.getMonth()));
   return { year, prev: year - 1, lastMonth, complete };
@@ -4895,20 +4900,30 @@ function annualPeriod(year) {
 
 const inAnnualPeriod = (d, year, lastMonth) => yearOf(d) === year && d.date.getMonth() <= lastMonth;
 
+function periodLabel(p) {
+  if (p.complete) return 'année complète';
+  return p.lastMonth === 0 ? 'janvier' : `janvier à ${MONTHS_LONG[p.lastMonth]}`;
+}
+
+/* Dernier relevé d'abonnés de l'année jusqu'à lastMonth (inclus) */
+function lastSubscriberReading(year, lastMonth = 11) {
+  return state.subscriberData
+    .filter(s => s.date.getFullYear() === year && s.date.getMonth() <= lastMonth)
+    .sort((a, b) => a.date - b.date).pop() || null;
+}
+
 /* Abonnés gagnés de janvier à lastMonth : dernier relevé de la période moins
    le dernier relevé de l'année précédente. null si les relevés manquent. */
 function annualSubscriberGain(year, lastMonth) {
-  const sub = state.subscriberData;
-  const end = sub.filter(s => s.date.getFullYear() === year && s.date.getMonth() <= lastMonth)
-                 .sort((a, b) => a.date - b.date).pop();
-  const start = sub.filter(s => s.date.getFullYear() === year - 1)
-                   .sort((a, b) => a.date - b.date).pop();
+  const end = lastSubscriberReading(year, lastMonth);
+  const start = lastSubscriberReading(year - 1);
   return end && start ? end.abonnes - start.abonnes : null;
 }
 
 function annualMetrics(posts, year, lastMonth) {
   const imps = posts.map(p => p.impressions).sort((a, b) => b - a);
   const total = imps.reduce((a, b) => a + b, 0);
+  const end = lastSubscriberReading(year, lastMonth);
   return {
     posts:        posts.length,
     impressions:  total,
@@ -4916,51 +4931,53 @@ function annualMetrics(posts, year, lastMonth) {
     horsClics:    median(posts.map(p => p.tauxEngagementHorsClics)),
     reactions:    sum(posts, 'reactions'),
     commentaires: sum(posts, 'commentaires'),
+    sansCom:      posts.length ? posts.filter(p => p.commentaires === 0).length / posts.length * 100 : null,
     republis:     sum(posts, 'republis'),
     clics:        sum(posts, 'clics'),
     abonnes:      annualSubscriberGain(year, lastMonth),
+    abonnesFin:   end ? end.abonnes : null,
     top5:         total ? imps.slice(0, 5).reduce((a, b) => a + b, 0) / total * 100 : 0,
   };
 }
 
+/* share : une part en %, comparée en points. lowerBetter : une baisse est bonne.
+   neutral : pas de jugement bon / mauvais. */
 const ANNUAL_ROWS = [
-  { key: 'posts',        label: 'Posts publiés',                  fmt: v => fmt(v) },
-  { key: 'impressions',  label: 'Impressions',                    fmt: v => fmt(v) },
-  { key: 'typique',      label: "Impressions d'un post typique",  fmt: v => fmt(v) },
+  { key: 'posts',        label: 'Posts publiés',                        fmt: v => fmt(v) },
+  { key: 'impressions',  label: 'Impressions',                          fmt: v => fmt(v) },
+  { key: 'typique',      label: "Impressions d'un post typique",        fmt: v => fmt(v) },
   { key: 'horsClics',    label: 'Engagement hors clics (post typique)', fmt: v => fmtPct(v) },
-  { key: 'reactions',    label: 'Réactions',                      fmt: v => fmt(v) },
-  { key: 'commentaires', label: 'Commentaires',                   fmt: v => fmt(v) },
-  { key: 'republis',     label: 'Republications',                 fmt: v => fmt(v) },
-  { key: 'clics',        label: 'Clics',                          fmt: v => fmt(v) },
-  { key: 'abonnes',      label: 'Abonnés gagnés',                 fmt: v => fmt(v) },
-  { key: 'top5',         label: 'Part des 5 posts les plus vus',  fmt: v => fmtDec(v, 0) + ' %', neutral: true },
+  { key: 'reactions',    label: 'Réactions',                            fmt: v => fmt(v) },
+  { key: 'commentaires', label: 'Commentaires',                         fmt: v => fmt(v) },
+  { key: 'sansCom',      label: 'Posts sans aucun commentaire',         fmt: v => fmtDec(v, 0) + ' %', share: true, lowerBetter: true },
+  { key: 'republis',     label: 'Republications',                       fmt: v => fmt(v) },
+  { key: 'clics',        label: 'Clics',                                fmt: v => fmt(v) },
+  { key: 'abonnes',      label: 'Abonnés gagnés',                       fmt: v => fmt(v) },
+  { key: 'abonnesFin',   label: 'Abonnés en fin de période',            fmt: v => fmt(v) },
+  { key: 'top5',         label: 'Part des 5 posts les plus vus',        fmt: v => fmtDec(v, 0) + ' %', share: true, neutral: true },
 ];
 
-function deltaBadge(cur, prev, neutral) {
-  if (cur === null || prev === null || !prev) return '<span class="heatmap-cell--empty">—</span>';
-  /* Une part (en %) se compare en points, sans jugement bon / mauvais */
-  if (neutral) {
+function deltaBadge(cur, prev, row) {
+  const none = '<span class="heatmap-cell--empty">—</span>';
+  if (cur === null || prev === null || cur === undefined || prev === undefined) return none;
+  const judge = up => row.neutral ? 'neutral' : (up !== !!row.lowerBetter ? 'up' : 'down');
+  if (row.share) {
     const pts = cur - prev;
-    return `<span class="ts-kpi-delta ts-kpi-delta--neutral">${Math.abs(pts) < 1 ? 'stable' : `${pts > 0 ? '+' : '−'}${fmtDec(Math.abs(pts), 0)} pt${Math.abs(pts) >= 2 ? 's' : ''}`}</span>`;
+    if (Math.abs(pts) < 1) return '<span class="ts-kpi-delta ts-kpi-delta--neutral">stable</span>';
+    const n = fmtDec(Math.abs(pts), 0);
+    return `<span class="ts-kpi-delta ts-kpi-delta--${judge(pts > 0)}">${pts > 0 ? '+' : '−'}${n} pt${Math.abs(pts) >= 2 ? 's' : ''}</span>`;
   }
+  if (!prev) return none;
   const diff = (cur - prev) / Math.abs(prev) * 100;
   if (Math.abs(diff) <= 5) return '<span class="ts-kpi-delta ts-kpi-delta--neutral">stable</span>';
-  const cls = diff > 0 ? 'up' : 'down';
-  return `<span class="ts-kpi-delta ts-kpi-delta--${cls}">${diff > 0 ? '▲ +' : '▼ −'}${fmtDec(Math.abs(diff), 0)} %</span>`;
+  return `<span class="ts-kpi-delta ts-kpi-delta--${judge(diff > 0)}">${diff > 0 ? '▲ +' : '▼ −'}${fmtDec(Math.abs(diff), 0)} %</span>`;
 }
-
-function periodLabel(p) {
-  if (p.complete) return 'année complète';
-  return p.lastMonth === 0 ? 'janvier' : `janvier à ${MONTHS_LONG[p.lastMonth]}`;
-}
-const MONTHS_LONG = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 
 function renderAnnuel() {
   const years = [...new Set(state.rawData.map(yearOf))].sort((a, b) => b - a);
-  const select = $('annual-year');
   if (!years.length) return;
   if (!years.includes(state.annualYear)) state.annualYear = years[0];
-  select.innerHTML = years.map(y => `<option value="${y}"${y === state.annualYear ? ' selected' : ''}>${y}</option>`).join('');
+  $('annual-year').innerHTML = years.map(y => `<option value="${y}"${y === state.annualYear ? ' selected' : ''}>${y}</option>`).join('');
 
   const p = annualPeriod(state.annualYear);
   $('annual-period').textContent = p.complete
@@ -4974,11 +4991,17 @@ function renderAnnuel() {
   const mPrev = prev.length ? annualMetrics(prev, p.prev, p.lastMonth) : null;
 
   renderAnnualSummary(p, mCur, mPrev);
+  renderAnnualYears(p);
+  renderAnnualTopFlop(cur);
+  renderAnnualMonthsChart(p);
+  renderAnnualFollowersChart(p);
   renderAnnualMatrix(p.year);
+  renderAnnualEngagement(p.year);
   renderAnnualGoals(p, mCur);
   renderTakeaways('annuel', takeawaysAnnuel(p, cur, mCur, mPrev));
 }
 
+/* ── 1 · L'année en chiffres ── */
 function renderAnnualSummary(p, mCur, mPrev) {
   $('annual-summary-desc').textContent = mPrev
     ? `${p.year} comparé à ${p.prev}, ${periodLabel(p)}.`
@@ -4987,12 +5010,123 @@ function renderAnnualSummary(p, mCur, mPrev) {
   const body = ANNUAL_ROWS.map(r => {
     const c = mCur[r.key], pv = mPrev ? mPrev[r.key] : null;
     const show = v => (v === null || v === undefined) ? '—' : r.fmt(v);
-    return `<tr><td scope="row">${r.label}</td><td>${show(pv)}</td><td><strong>${show(c)}</strong></td><td>${deltaBadge(c, pv, r.neutral)}</td></tr>`;
+    return `<tr><td scope="row">${r.label}</td><td>${show(pv)}</td><td><strong>${show(c)}</strong></td><td>${deltaBadge(c, pv, r)}</td></tr>`;
   }).join('');
   $('annual-summary').innerHTML = `<table class="heatmap-table annual-table" aria-label="Chiffres clés de l'année">${head}<tbody>${body}</tbody></table>`;
 }
 
-/* Clé de regroupement selon la dimension choisie */
+/* ── 2 · Sur le long terme : une ligne par année ── */
+function renderAnnualYears(p) {
+  const years = [...new Set(state.rawData.map(yearOf))].sort((a, b) => a - b);
+  const thisYear = new Date().getFullYear();
+  const rows = years.map(y => {
+    const posts = postsOfYear(y);
+    const m = annualMetrics(posts, y, 11);
+    const byMonth = Array(12).fill(0);
+    posts.forEach(d => { byMonth[d.date.getMonth()] += d.impressions; });
+    const best = byMonth.indexOf(Math.max(...byMonth));
+    const share = m.impressions ? byMonth[best] / m.impressions * 100 : 0;
+    const top = posts.filter(d => d.date.getMonth() === best).sort((a, b) => b.impressions - a.impressions)[0];
+    const label = y === thisYear ? `${y}<span class="annual-sub">en cours</span>` : String(y);
+    const isSel = y === p.year;
+    return `<tr${isSel ? ' class="annual-row--selected"' : ''}><td scope="row">${label}</td>` +
+      `<td>${fmt(m.posts)}</td><td>${fmt(m.impressions)}</td>` +
+      `<td class="annual-cell--text">${MONTHS_LONG[best]} (${fmtDec(share, 0)}\u202f%)` +
+      `${top ? `<span class="annual-sub">${escHtml(truncate(top.publication || 'Sans titre', 32))}</span>` : ''}</td>` +
+      `<td>${fmt(m.typique)}</td><td>${fmtPct(m.horsClics)}</td>` +
+      `<td>${m.abonnes === null ? '—' : fmt(m.abonnes)}</td><td>${m.abonnesFin === null ? '—' : fmt(m.abonnesFin)}</td></tr>`;
+  }).join('');
+  $('annual-years').innerHTML = `<table class="heatmap-table annual-table annual-years" aria-label="Chiffres par année">` +
+    `<thead><tr><th scope="col">Année</th><th scope="col">Posts</th><th scope="col">Impressions</th><th scope="col">Mois le plus fort</th>` +
+    `<th scope="col">Post typique</th><th scope="col">Hors clics</th><th scope="col">Abonnés gagnés</th>` +
+    `<th scope="col">Abonnés fin d'année</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+/* ── 3 · Temps forts : top 5 et flop 5 de la période ── */
+function renderAnnualTopFlop(cur) {
+  const box = $('annual-topflop');
+  if (cur.length < 2) { box.innerHTML = '<p class="annual-muted">Pas assez de posts sur la période.</p>'; return; }
+  const typ = median(cur.map(d => d.impressions));
+  const sorted = [...cur].sort((a, b) => b.impressions - a.impressions);
+  const n = Math.min(5, Math.floor(sorted.length / 2));
+  const line = d => `<tr><td scope="row">${escHtml(truncate(d.publication || 'Sans titre', 45))}` +
+    `<span class="annual-sub">${formatDisplayDate(d.date)} · ${escHtml(d.theme)} · ${escHtml(d.media)}</span></td>` +
+    `<td>${fmt(d.impressions)}</td><td><strong>×${fmtDec(typ ? d.impressions / typ : 0)}</strong></td></tr>`;
+  const table = (title, list) => `<div><p class="annual-list-title">${title}</p>` +
+    `<table class="heatmap-table annual-table annual-topflop"><thead><tr><th scope="col">Post</th><th scope="col">Impressions</th><th scope="col">Vs post typique</th></tr></thead>` +
+    `<tbody>${list.map(line).join('')}</tbody></table></div>`;
+  box.innerHTML = `<div class="annual-topflop-grid">${table(`Les ${n} plus vus`, sorted.slice(0, n))}` +
+    `${table(`Les ${n} moins vus`, sorted.slice(-n).reverse())}</div>`;
+}
+
+/* Barres mois par mois : année choisie (couleur pleine) et précédente (atténuée) */
+function annualMonthlyBars(id, p, series, unitLabel) {
+  destroyChart(id);
+  const canvas = $(id);
+  if (!canvas) return;
+  const colors = DATA_COLORS();
+  const months = p.complete ? 12 : p.lastMonth + 1;
+  const datasets = [];
+  if (series.prev.some(v => v !== null)) {
+    datasets.push({ label: String(p.prev), data: series.prev, backgroundColor: hexToRgba(colors[1], 0.55), borderRadius: 4 });
+  }
+  datasets.push({ label: String(p.year), data: series.cur.slice(0, months), backgroundColor: colors[0], borderRadius: 4 });
+  const totalCur = series.cur.reduce((a, b) => a + (b || 0), 0);
+
+  state.charts[id] = new Chart(canvas.getContext('2d'), {
+    type: 'bar',
+    data: { labels: MONTH_LABELS, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      plugins: {
+        legend: legendSpec(),
+        tooltip: {
+          ...tooltipBase(),
+          callbacks: {
+            title: items => MONTHS_LONG[items[0].dataIndex],
+            label: item => {
+              const base = ` ${item.dataset.label} : ${fmt(item.parsed.y)} ${unitLabel}`;
+              return item.dataset.label === String(p.year) && totalCur > 0
+                ? `${base} (${fmtDec(item.parsed.y / totalCur * 100, 0)} % de la période)` : base;
+            },
+          },
+        },
+      },
+      scales: {
+        x: scaleX({ ticks: { color: C.muted() } }),
+        y: scaleY({ beginAtZero: true, ticks: { color: C.muted(), callback: v => fmtK(v) } }),
+      },
+    },
+  });
+}
+
+function renderAnnualMonthsChart(p) {
+  const byMonth = year => {
+    const imp = Array(12).fill(0);
+    postsOfYear(year).forEach(d => { imp[d.date.getMonth()] += d.impressions; });
+    return imp;
+  };
+  annualMonthlyBars('chart-annual-months', p, { cur: byMonth(p.year), prev: byMonth(p.prev) }, 'impressions');
+}
+
+/* Abonnés gagnés dans le mois : relevé du mois moins relevé du mois précédent */
+function monthlyFollowerGains(year) {
+  const byKey = {};
+  state.subscriberData.forEach(s => { byKey[`${s.date.getFullYear()}-${s.date.getMonth()}`] = s.abonnes; });
+  return Array.from({ length: 12 }, (_, m) => {
+    const cur = byKey[`${year}-${m}`];
+    const prev = m === 0 ? byKey[`${year - 1}-11`] : byKey[`${year}-${m - 1}`];
+    return cur !== undefined && prev !== undefined ? cur - prev : null;
+  });
+}
+
+function renderAnnualFollowersChart(p) {
+  annualMonthlyBars('chart-annual-followers', p,
+    { cur: monthlyFollowerGains(p.year), prev: monthlyFollowerGains(p.prev) }, 'abonnés gagnés');
+}
+
+/* ── 4 · Ce qui marche durablement ── */
 function annualDimKey(dim) {
   switch (dim) {
     case 'media':   return d => d.media;
@@ -5021,7 +5155,7 @@ function annualGroupStats(endYear, dim) {
   for (let y = endYear - ANNUAL_MATRIX_YEARS + 1; y <= endYear; y++) years.push(y);
   const keyFn = annualDimKey(dim);
   const yearMedian = {};
-  years.forEach(y => { yearMedian[y] = median(state.rawData.filter(d => yearOf(d) === y).map(d => d.impressions)); });
+  years.forEach(y => { yearMedian[y] = median(postsOfYear(y).map(d => d.impressions)); });
 
   const groups = {};
   state.rawData.forEach(d => {
@@ -5044,12 +5178,19 @@ function annualGroupStats(endYear, dim) {
     const global = median(g.rel);
     const judged = years.map(y => cells[y]).filter(c => c && c.count >= 2);
     const above = judged.filter(c => c.ratio > 1).length;
-    let verdict;
-    if (total < ANNUAL_MIN_GROUP_POSTS || judged.length < 2) verdict = { text: 'Peu de posts', cls: 'neutral' };
-    else if (global >= 1.1 && above / judged.length >= 2 / 3) verdict = { text: 'Fort et régulier', cls: 'success' };
-    else if (global <= 0.9 && above / judged.length <= 1 / 3) verdict = { text: 'Faible et régulier', cls: 'error' };
-    else verdict = { text: 'Variable', cls: 'neutral' };
-    return { key: g.key, cells, total, global, verdict, above, judged: judged.length };
+    let verdict, advice;
+    if (total < ANNUAL_MIN_GROUP_POSTS || judged.length < 2) {
+      verdict = { text: 'Peu de posts', cls: 'neutral' };
+      advice = global >= 1.2 ? 'À tester davantage' : '—';
+    } else if (global >= 1.1 && above / judged.length >= 2 / 3) {
+      verdict = { text: 'Fort et régulier', cls: 'success' }; advice = 'Publier plus';
+    } else if (global <= 0.9 && above / judged.length <= 1 / 3) {
+      verdict = { text: 'Faible et régulier', cls: 'error' }; advice = 'Revoir ou réduire';
+    } else {
+      verdict = { text: 'Variable', cls: 'neutral' }; advice = 'Garder';
+    }
+    const thisYear = cells[endYear] ? cells[endYear].count : 0;
+    return { key: g.key, cells, total, global, verdict, advice, above, judged: judged.length, thisYear };
   }).filter(r => r.total >= 2).sort((a, b) => b.global - a.global);
 
   return { years, rows };
@@ -5057,7 +5198,7 @@ function annualGroupStats(endYear, dim) {
 
 function annualCell(ratio, count) {
   const up = ratio >= 1;
-  const strength = Math.min(1, Math.abs(Math.log2(ratio)) / 1.5);
+  const strength = Math.min(1, Math.abs(Math.log2(ratio || 0.01)) / 1.5);
   const opacity = 0.08 + strength * 0.62;
   const bg = hexToRgba(cssVar(up ? '--color-data-1' : '--color-data-5'), opacity);
   const isDark = opacity >= 0.4;
@@ -5087,7 +5228,8 @@ function renderAnnualMatrix(endYear) {
   }
   let hasThin = false;
   const head = `<thead><tr><th scope="col">${annualDimLabel[dim]}</th>${years.map(y => `<th scope="col">${y}</th>`).join('')}` +
-    `<th scope="col">Sur ${years.length} ans</th><th scope="col">Posts</th><th scope="col">Verdict</th></tr></thead>`;
+    `<th scope="col">Sur ${years.length} ans</th><th scope="col">Posts</th><th scope="col">Verdict</th>` +
+    `<th scope="col">Posts en ${endYear}</th><th scope="col">Piste</th></tr></thead>`;
   const body = rows.map(r => {
     const cells = years.map(y => {
       const c = r.cells[y];
@@ -5098,14 +5240,58 @@ function renderAnnualMatrix(endYear) {
     const tip = r.judged >= 2 ? ` title="Au-dessus de la normale ${r.above} année${r.above > 1 ? 's' : ''} sur ${r.judged}"` : '';
     return `<tr><td scope="row">${escHtml(annualKeyLabel(dim, r.key))}</td>${cells}` +
       `<td><strong>×${fmtDec(r.global)}</strong></td><td>${fmt(r.total)}</td>` +
-      `<td><span class="badge badge--${r.verdict.cls}"${tip}>${r.verdict.text}</span></td></tr>`;
+      `<td><span class="badge badge--${r.verdict.cls}"${tip}>${r.verdict.text}</span></td>` +
+      `<td>${fmt(r.thisYear)}</td><td class="annual-cell--text">${r.advice}</td></tr>`;
   }).join('');
   box.innerHTML = `<table class="heatmap-table annual-matrix" aria-label="Performance par ${annualDimLabel[dim].toLowerCase()} et par année">${head}<tbody>${body}</tbody></table>` +
     (hasThin ? THIN_LEGEND : '');
 }
 
+/* ── 5 · Le taux d'engagement dit-il la vérité ? ── */
+function annualEngagementGroups(endYear) {
+  const from = endYear - ANNUAL_MATRIX_YEARS + 1;
+  const posts = state.rawData.filter(d => yearOf(d) >= from && yearOf(d) <= endYear);
+  const groups = {};
+  posts.forEach(d => { if (d.media && d.media !== '—') (groups[d.media] = groups[d.media] || []).push(d); });
+  return {
+    from,
+    rows: Object.entries(groups).map(([media, list]) => ({
+      media, n: list.length,
+      typ: median(list.map(d => d.impressions)),
+      er:  median(list.map(d => d.tauxEngagement)),
+      hc:  median(list.map(d => d.tauxEngagementHorsClics)),
+      clics: median(list.map(d => d.clics)),
+    })).sort((a, b) => b.n - a.n),
+  };
+}
 
-/* ── Objectifs : enregistrés dans ce navigateur, par année ── */
+function engagementInsight(rows) {
+  const solid = rows.filter(r => r.n >= ANNUAL_MIN_GROUP_POSTS);
+  if (solid.length < 2) return null;
+  const main = solid[0];
+  const inflated = [...solid].sort((a, b) => b.er - a.er)[0];
+  if (inflated.media === main.media || !main.er || !main.hc) return null;
+  const erRatio = inflated.er / main.er, hcRatio = inflated.hc / main.hc;
+  if (erRatio < 2 || hcRatio > 1.3) return null;
+  return `Le taux d'engagement de LinkedIn donne ${strong(fmtPct(inflated.er))} pour le format ${quoted(inflated.media)}, ` +
+    `contre ${fmtPct(main.er)} pour ${quoted(main.media)}. Pourtant, leur engagement hors clics est proche ` +
+    `(${fmtPct(inflated.hc)} contre ${fmtPct(main.hc)}) : l'écart vient surtout des clics, pas d'un public plus intéressé.`;
+}
+
+function renderAnnualEngagement(endYear) {
+  const { from, rows } = annualEngagementGroups(endYear);
+  const insight = engagementInsight(rows);
+  $('annual-engagement-desc').innerHTML = insight ||
+    `Les deux façons de mesurer l'engagement, format par format, de ${from} à ${endYear}.`;
+  const body = rows.map(r => `<tr${r.n < MIN_RELIABLE_POSTS ? ' class="annual-row--thin"' : ''}><td scope="row">${escHtml(r.media)}</td><td>${fmt(r.n)}</td>` +
+    `<td>${fmt(r.typ)}</td><td>${fmtPct(r.er)}</td><td><strong>${fmtPct(r.hc)}</strong></td><td>${fmt(r.clics)}</td></tr>`).join('');
+  $('annual-engagement').innerHTML = `<table class="heatmap-table annual-table" aria-label="Engagement par format">` +
+    `<thead><tr><th scope="col">Format (${from}–${endYear})</th><th scope="col">Posts</th><th scope="col">Impressions d'un post typique</th>` +
+    `<th scope="col">Taux d'engagement LinkedIn</th><th scope="col">Engagement hors clics</th><th scope="col">Clics d'un post typique</th></tr></thead>` +
+    `<tbody>${body}</tbody></table>`;
+}
+
+/* ── 6 · Objectifs : enregistrés dans ce navigateur, par année ── */
 const GOAL_ROWS = [
   { key: 'posts',        label: 'Posts publiés',                 cumul: true,  step: 1,    fmt: v => fmt(v) },
   { key: 'impressions',  label: 'Impressions',                   cumul: true,  step: 1000, fmt: v => fmt(v) },
@@ -5115,15 +5301,16 @@ const GOAL_ROWS = [
   { key: 'abonnes',      label: 'Abonnés gagnés',                cumul: true,  step: 10,   fmt: v => fmt(v) },
 ];
 
+function readGoals() {
+  try { return JSON.parse(localStorage.getItem(GOALS_KEY) || '{}') || {}; } catch (e) { return {}; }
+}
+
 function loadGoals(year) {
-  let all = {};
-  try { all = JSON.parse(localStorage.getItem(GOALS_KEY) || '{}') || {}; } catch (e) { all = {}; }
-  return all[year] || SUGGESTED_GOALS[year] || {};
+  return readGoals()[year] || SUGGESTED_GOALS[year] || {};
 }
 
 function saveGoal(year, key, value) {
-  let all = {};
-  try { all = JSON.parse(localStorage.getItem(GOALS_KEY) || '{}') || {}; } catch (e) { all = {}; }
+  const all = readGoals();
   all[year] = { ...(all[year] || SUGGESTED_GOALS[year] || {}) };
   if (value === null) delete all[year][key]; else all[year][key] = value;
   try { localStorage.setItem(GOALS_KEY, JSON.stringify(all)); } catch (e) { /* stockage indisponible */ }
@@ -5179,6 +5366,7 @@ function renderAnnualGoals(p, m) {
   });
 }
 
+/* ── L'essentiel : les phrases à reprendre telles quelles ── */
 function takeawaysAnnuel(p, cur, mCur, mPrev) {
   if (!cur.length) return [];
   const out = [];
@@ -5192,28 +5380,33 @@ function takeawaysAnnuel(p, cur, mCur, mPrev) {
     out.push(`${span}, tes ${postsLabel(mCur.posts)} ont fait ${strong(fmt(mCur.impressions))} impressions.`);
   }
 
-  /* Temps forts : mois le plus fort et poids des 5 meilleurs posts */
-  const byMonth = Array(12).fill(0);
-  cur.forEach(d => { byMonth[d.date.getMonth()] += d.impressions; });
-  const best = byMonth.indexOf(Math.max(...byMonth));
-  const shareBest = mCur.impressions ? byMonth[best] / mCur.impressions * 100 : 0;
+  /* Temps forts : mois le plus fort, son meilleur post, poids des 5 meilleurs posts */
   if (cur.length >= 10) {
-    out.push(`Le mois de ${strong(MONTHS_LONG[best])} pèse ${strong(fmtDec(shareBest, 0) + ' %')} des impressions, ` +
-             `et tes 5 posts les plus vus en pèsent ${strong(fmtDec(mCur.top5, 0) + ' %')}.`);
+    const byMonth = Array(12).fill(0);
+    cur.forEach(d => { byMonth[d.date.getMonth()] += d.impressions; });
+    const best = byMonth.indexOf(Math.max(...byMonth));
+    const share = mCur.impressions ? byMonth[best] / mCur.impressions * 100 : 0;
+    const top = cur.filter(d => d.date.getMonth() === best).sort((a, b) => b.impressions - a.impressions)[0];
+    out.push(`Le mois de ${strong(MONTHS_LONG[best])} pèse ${strong(fmtDec(share, 0) + ' %')} des impressions ` +
+             `(porté par ${quoted(truncate(top.publication || 'Sans titre', 50))}), et tes 5 posts les plus vus en pèsent ${strong(fmtDec(mCur.top5, 0) + ' %')}.`);
   }
 
   /* Ce qui marche durablement, et le thème le plus publié s'il est faible */
   const { years, rows } = annualGroupStats(p.year, 'theme');
-  const strongRows = rows.filter(r => r.verdict.cls === 'success').slice(0, 2);
+  const strongRows = rows.filter(r => r.verdict.cls === 'success').slice(0, 3);
   if (strongRows.length) {
-    const names = strongRows.map(r => `${strong('«\u00a0' + escHtml(r.key) + '\u00a0»')} (${strong('×' + fmtDec(r.global))})`).join(' et ');
+    const names = strongRows.map(r => `${strong(quoted(r.key))} (×${fmtDec(r.global)})`).join(', ').replace(/, ([^,]*)$/, ' et $1');
     out.push(`${strongRows.length > 1 ? 'Les thèmes' : 'Le thème'} ${names} ${strongRows.length > 1 ? 'marchent' : 'marche'} durablement : ` +
              `au-dessus de la normale presque chaque année depuis ${years[0]}.`);
   }
   const most = [...rows].sort((a, b) => b.total - a.total)[0];
   if (most && most.global < 0.9 && most.total >= ANNUAL_MIN_GROUP_POSTS) {
-    out.push(`Ton thème le plus publié depuis ${years[0]}, «\u00a0${escHtml(most.key)}\u00a0» (${postsLabel(most.total)}), reste en dessous de la normale ` +
+    out.push(`Ton thème le plus publié depuis ${years[0]}, ${quoted(most.key)} (${postsLabel(most.total)}), reste en dessous de la normale ` +
              `(${strong('×' + fmtDec(most.global))}).`);
+  }
+
+  if (mCur.sansCom !== null) {
+    out.push(`${strong(fmtDec(mCur.sansCom, 0) + ' %')} de tes posts n'ont reçu aucun commentaire : les gens réagissent, mais discutent peu.`);
   }
 
   if (mCur.abonnes !== null) {
@@ -5892,7 +6085,8 @@ function takeawaysHistorique(data) {
   if (tP > 0) {
     out.push(`Un post typique de ${L} est affiché ${strong(fmt(tL))} fois, contre ${fmt(tP)} en ${P} (${strong(fmtSignedPct((tL - tP) / tP * 100))}).`);
   }
-  out.push(`Engagement moyen : ${strong(fmtPct(avg(inL, 'tauxEngagement')))} en ${L}, contre ${fmtPct(avg(inP, 'tauxEngagement'))} en ${P}.`);
+  out.push(`Engagement hors clics d'un post typique : ${strong(fmtPct(median(inL.map(d => d.tauxEngagementHorsClics))))} en ${L}, ` +
+           `contre ${fmtPct(median(inP.map(d => d.tauxEngagementHorsClics)))} en ${P}.`);
   if (Math.min(inL.length, inP.length) < MIN_GROUP_POSTS) {
     out.push(`Attention : l'une de ces années compte moins de ${MIN_GROUP_POSTS} posts, ces écarts sont peu fiables.`);
   }

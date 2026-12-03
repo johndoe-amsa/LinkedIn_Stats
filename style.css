@@ -3490,3 +3490,59 @@ td .engagement-pill--high { color: var(--color-success); }
     border-bottom: none;
   }
 }
+
+/* Bilan de l'année : textes secondaires dans les tableaux */
+.annual-muted {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.annual-sub {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: var(--color-text-muted);
+  white-space: normal;
+}
+
+.annual-table td.annual-cell--text,
+.annual-matrix td.annual-cell--text {
+  text-align: left;
+  font-family: var(--font-sans);
+  white-space: nowrap;
+}
+
+.annual-row--selected td {
+  background: var(--color-bg-tertiary);
+  font-weight: 500;
+}
+
+.annual-row--thin td {
+  color: var(--color-text-muted);
+}
+
+.annual-list-title {
+  margin-bottom: var(--space-2);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.annual-topflop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-6);
+}
+
+.annual-topflop td:first-child {
+  white-space: normal;
+}
+
+@media (max-width: 768px) {
+  .annual-topflop-grid {
+    grid-template-columns: 1fr;
+  }
+}
