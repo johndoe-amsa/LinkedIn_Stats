@@ -19,6 +19,9 @@
   <!-- Chart.js Annotation Plugin (average reference lines) -->
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
 
+  <!-- Chart.js Geo (carte du monde des zones géographiques) -->
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-chart-geo@4.3.6/build/index.umd.min.js"></script>
+
   <!-- PapaParse -->
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
 
@@ -2323,6 +2326,47 @@
               <div class="chart-card chart-card--wide">
                 <div class="chart-card__header">
                   <div>
+                    <p class="chart-card__label">Carte</p>
+                    <h3 class="chart-card__title">Où mes posts marchent-ils dans le monde ?</h3>
+                    <p class="chart-card__desc">Chaque pays cité dans la colonne « Pays Cible », coloré selon le résultat de ses posts.</p>
+                  </div>
+                  <div class="ts-tf-header-cluster">
+                    <div class="chart-card__actions">
+                      <button class="btn btn--ghost btn--sm geo-map-metric is-active" type="button" data-metric="ratio">Vs post typique</button>
+                      <button class="btn btn--ghost btn--sm geo-map-metric" type="button" data-metric="posts">Nombre de posts</button>
+                      <button class="btn btn--ghost btn--sm geo-map-area is-active" type="button" data-area="monde">Monde</button>
+                      <button class="btn btn--ghost btn--sm geo-map-area" type="button" data-area="europe">Europe</button>
+                    </div>
+                    <div class="chart-info-wrapper">
+                      <button class="chart-info-btn" type="button" aria-label="Comment lire : Où mes posts marchent-ils dans le monde ?">
+                        <i data-lucide="info" aria-hidden="true"></i>
+                      </button>
+                      <div class="chart-info-popover" role="tooltip">
+                        <p class="chart-info-popover__title">Comment lire cette carte</p>
+                        <div class="chart-info-popover__section">
+                          <p class="chart-info-popover__section-label">Ce que ça montre</p>
+                          <p class="chart-info-popover__text">Selon le bouton : le score des posts qui parlent de ce pays par rapport au post typique de leur année, ou le nombre de posts qui en parlent. Un post qui cite plusieurs pays compte dans chacun d'eux.</p>
+                        </div>
+                        <div class="chart-info-popover__section">
+                          <p class="chart-info-popover__section-label">Comment le lire</p>
+                          <p class="chart-info-popover__text">En mode « Vs post typique » : bleu = mieux qu'un post typique de l'année, rouge = moins bien, et plus c'est foncé, plus l'écart est grand. En mode « Nombre de posts » : plus c'est foncé, plus tu as publié sur ce pays. Survole un pays pour voir ses chiffres, clique dessus pour filtrer tout le tableau de bord sur ce pays.</p>
+                        </div>
+                        <div class="chart-info-popover__section">
+                          <p class="chart-info-popover__section-label">Attention à</p>
+                          <p class="chart-info-popover__text">Ce n'est pas l'audience de ces pays : LinkedIn ne donne pas le pays des personnes qui ont vu chaque post. La carte montre comment ont marché les posts qui parlent de ce pays. Un pays avec 1 ou 2 posts peut sortir très foncé par hasard.</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="chart-card__body chart-card__body--map">
+                  <canvas id="chart-geo-map" aria-label="Carte du monde des pays cités dans les posts"></canvas>
+                </div>
+                <p class="chart-card__note" id="geo-map-note"></p>
+              </div>
+              <div class="chart-card chart-card--wide">
+                <div class="chart-card__header">
+                  <div>
                     <p class="chart-card__label">Zones</p>
                     <h3 class="chart-card__title">Mes posts marchent-ils mieux en Suisse ou à l'étranger ?</h3>
                     <p class="chart-card__desc">Les posts regroupés selon le pays dont ils parlent, comparés au post typique de leur année.</p>
@@ -2357,7 +2401,7 @@
                   <div>
                     <p class="chart-card__label">Pays par pays</p>
                     <h3 class="chart-card__title">Quels pays touchent mon audience ?</h3>
-                    <p class="chart-card__desc">Un post qui cite plusieurs pays compte dans chacun d'eux.</p>
+                    <p class="chart-card__desc">Un post qui cite plusieurs pays compte dans chacun d'eux. Clique sur un en-tête de colonne pour trier.</p>
                   </div>
                 <div class="chart-info-wrapper">
                   <button class="chart-info-btn" type="button" aria-label="Comment lire : Quels pays touchent mon audience ?">

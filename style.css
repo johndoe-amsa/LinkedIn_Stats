@@ -1747,7 +1747,9 @@ code, kbd {
 .heatmap-toggle.is-active,
 .ts-tf-toggle.is-active,
 .lab-tf-toggle.is-active,
-.abo-delta-toggle.is-active {
+.abo-delta-toggle.is-active,
+.geo-map-metric.is-active,
+.geo-map-area.is-active {
   background: var(--color-bg-tertiary);
   color: var(--color-text);
 }
@@ -3567,3 +3569,22 @@ td .engagement-pill--high { color: var(--color-success); }
 }
 .overview-scope p { margin: 0; flex: 1 1 260px; }
 .overview-scope[hidden] { display: none; }
+
+/* Carte du monde (Zones géographiques) */
+.chart-card__body--map {
+  min-height: 0;
+  height: clamp(280px, 45vw, 520px);
+}
+
+/* Tableau des pays triable */
+.geo-sortable th.sortable {
+  cursor: pointer;
+  white-space: nowrap;
+}
+.geo-sortable th.sortable:hover,
+.geo-sortable th.is-sorted {
+  color: var(--color-text);
+}
+.geo-sortable th.is-sorted .sort-icon {
+  opacity: 1;
+}

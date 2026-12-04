@@ -39,6 +39,9 @@ const state = {
   heatmapMetric: 'engagement',
   heatmapJHMetric: 'impressions',
   overviewAll: false,
+  geoSort: { col: 'n', dir: 'desc' },
+  geoMapMetric: 'ratio',
+  geoMapArea: 'monde',
 
   /* Comparaison tab: selected years */
   compareYears: [],
@@ -605,6 +608,14 @@ function initDashboard() {
   });
 
   /* Heatmap Jour × Heure toggle */
+  document.querySelectorAll('.geo-map-metric').forEach(btn => btn.addEventListener('click', () => {
+    state.geoMapMetric = btn.dataset.metric;
+    renderGeoMap(state.filteredData.filter(d => d.zone));
+  }));
+  document.querySelectorAll('.geo-map-area').forEach(btn => btn.addEventListener('click', () => {
+    state.geoMapArea = btn.dataset.area;
+    renderGeoMap(state.filteredData.filter(d => d.zone));
+  }));
   $('overview-scope-btn')?.addEventListener('click', () => {
     state.overviewAll = !state.overviewAll;
     renderActiveTab();
@@ -778,6 +789,9 @@ function resetDashboard() {
   state.heatmapMetric = 'engagement';
   state.heatmapJHMetric = 'impressions';
   state.overviewAll = false;
+  state.geoSort = { col: 'n', dir: 'desc' };
+  state.geoMapMetric = 'ratio';
+  state.geoMapArea = 'monde';
   state.compareYears = [];
   state.compareThemes = [];
   state.themeMode  = 'overview';
@@ -5649,6 +5663,7 @@ function geoCrossTable(boxId, posts, rowKey, rowOrder, rowLabel) {
 
 function renderGeo(data) {
   const posts = data.filter(d => d.zone);
+  renderGeoMap(posts);
 
   /* Zones */
   const zonesBox = $('geo-zones');
@@ -5666,25 +5681,221 @@ function renderGeo(data) {
       `<th scope="col">Engagement hors clics</th><th scope="col">Meilleur post</th></tr></thead><tbody>${rows}</tbody></table>`;
   }
 
-  /* Pays par pays */
-  const countriesBox = $('geo-countries');
-  const countries = [...new Set(posts.flatMap(d => d.pays))];
-  if (!countries.length) {
-    geoEmpty(countriesBox, "Aucun pays précis n'est cité dans la sélection.");
-  } else {
-    const stats = countries.map(c => ({ c, ...geoStats(posts.filter(d => d.pays.includes(c))) }))
-      .sort((a, b) => b.n - a.n || b.ratio - a.ratio);
-    const rows = stats.map(st => `<tr${st.n < MIN_RELIABLE_POSTS ? ' class="annual-row--thin"' : ''}>` +
-      `<td scope="row">${escHtml(st.c)}</td>${annualCell(st.ratio, st.n)}<td>${fmt(st.typ)}</td><td>${fmtPct(st.hc)}</td>` +
-      `<td>${geoYears(st.years)}</td>${geoBestCell(st)}</tr>`).join('');
-    countriesBox.innerHTML = `<table class="heatmap-table annual-table" aria-label="Résultats par pays">` +
-      `<thead><tr><th scope="col">Pays</th><th scope="col">Vs post typique</th><th scope="col">Impressions d'un post typique</th>` +
-      `<th scope="col">Engagement hors clics</th><th scope="col">Années</th><th scope="col">Meilleur post</th></tr></thead><tbody>${rows}</tbody></table>`;
-  }
+  /* Pays par pays : tableau triable (clic sur un en-tête) */
+  renderGeoCountries(posts);
 
   geoCrossTable('geo-cross', posts.filter(d => d.humain), d => d.humain, HUMAIN_ORDER, 'Personnes visibles');
   geoCrossTable('geo-themes', posts, d => d.theme, [], 'Thème');
   renderTakeaways('geo', takeawaysGeo(posts, data));
+}
+
+const GEO_SORT_COLS = {
+  pays:  (a, b) => a.c.localeCompare(b.c, 'fr'),
+  n:     (a, b) => a.n - b.n,
+  ratio: (a, b) => a.ratio - b.ratio,
+  typ:   (a, b) => a.typ - b.typ,
+  hc:    (a, b) => a.hc - b.hc,
+  years: (a, b) => a.years[0] - b.years[0] || a.years.length - b.years.length,
+};
+
+function renderGeoCountries(posts) {
+  const box = $('geo-countries');
+  const countries = [...new Set(posts.flatMap(d => d.pays))];
+  if (!countries.length) { geoEmpty(box, "Aucun pays précis n'est cité dans la sélection."); return; }
+  const { col, dir } = state.geoSort;
+  const mult = dir === 'asc' ? 1 : -1;
+  const stats = countries.map(c => ({ c, ...geoStats(posts.filter(d => d.pays.includes(c))) }))
+    .sort((a, b) => mult * GEO_SORT_COLS[col](a, b) || b.n - a.n || a.c.localeCompare(b.c, 'fr'));
+  const th = (key, label) => {
+    const on = key === col;
+    return `<th scope="col" class="sortable${on ? ' is-sorted' : ''}" data-gsort="${key}" tabindex="0" ` +
+      `aria-sort="${on ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}">${label}` +
+      `<span class="sort-icon" aria-hidden="true">${on ? (dir === 'asc' ? '↑' : '↓') : '↕'}</span></th>`;
+  };
+  const rows = stats.map(st => `<tr${st.n < MIN_RELIABLE_POSTS ? ' class="annual-row--thin"' : ''}>` +
+    `<td scope="row">${escHtml(st.c)}</td><td>${fmt(st.n)}</td>${annualCell(st.ratio, st.n)}<td>${fmt(st.typ)}</td><td>${fmtPct(st.hc)}</td>` +
+    `<td>${geoYears(st.years)}</td>${geoBestCell(st)}</tr>`).join('');
+  box.innerHTML = `<table class="heatmap-table annual-table geo-sortable" aria-label="Résultats par pays">` +
+    `<thead><tr>${th('pays', 'Pays')}${th('n', 'Posts')}${th('ratio', 'Vs post typique')}${th('typ', "Impressions d'un post typique")}` +
+    `${th('hc', 'Engagement hors clics')}${th('years', 'Années')}<th scope="col">Meilleur post</th></tr></thead><tbody>${rows}</tbody></table>`;
+
+  const sortBy = key => {
+    state.geoSort = key === col
+      ? { col, dir: dir === 'asc' ? 'desc' : 'asc' }
+      : { col: key, dir: key === 'pays' || key === 'years' ? 'asc' : 'desc' };
+    renderGeoCountries(posts);
+    const again = box.querySelector(`[data-gsort="${key}"]`);
+    if (again) again.focus();
+  };
+  box.querySelectorAll('th[data-gsort]').forEach(el => {
+    el.addEventListener('click', () => sortBy(el.dataset.gsort));
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sortBy(el.dataset.gsort); } });
+  });
+}
+
+/* ── Carte du monde ──
+   Fond de carte : world-atlas (Natural Earth 1:50m, noms anglais), chargé une
+   seule fois depuis le CDN. Les pays du fichier sont écrits en français :
+   COUNTRY_FR_TO_ATLAS fait le lien (clé = normalizeKey du nom français). */
+const WORLD_ATLAS_URL = 'https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json';
+const COUNTRY_FR_TO_ATLAS = {
+  suisse: 'Switzerland', allemagne: 'Germany', autriche: 'Austria', france: 'France', italie: 'Italy',
+  liechtenstein: 'Liechtenstein', espagne: 'Spain', portugal: 'Portugal', belgique: 'Belgium',
+  paysbas: 'Netherlands', hollande: 'Netherlands', luxembourg: 'Luxembourg', monaco: 'Monaco',
+  angleterre: 'United Kingdom', royaumeuni: 'United Kingdom', grandebretagne: 'United Kingdom', ecosse: 'United Kingdom', uk: 'United Kingdom',
+  irlande: 'Ireland', islande: 'Iceland', danemark: 'Denmark', suede: 'Sweden', norvege: 'Norway', finlande: 'Finland',
+  pologne: 'Poland', tchequie: 'Czechia', republiquetcheque: 'Czechia', slovaquie: 'Slovakia', hongrie: 'Hungary',
+  slovenie: 'Slovenia', croatie: 'Croatia', serbie: 'Serbia', bosnie: 'Bosnia and Herz.', bosnieherzegovine: 'Bosnia and Herz.',
+  montenegro: 'Montenegro', albanie: 'Albania', macedoine: 'Macedonia', macedoinedunord: 'Macedonia', kosovo: 'Kosovo',
+  grece: 'Greece', bulgarie: 'Bulgaria', roumanie: 'Romania', moldavie: 'Moldova', ukraine: 'Ukraine', bielorussie: 'Belarus',
+  lituanie: 'Lithuania', lettonie: 'Latvia', estonie: 'Estonia', russie: 'Russia', turquie: 'Turkey', chypre: 'Cyprus', malte: 'Malta',
+  etatsunis: 'United States of America', usa: 'United States of America', amerique: 'United States of America',
+  canada: 'Canada', mexique: 'Mexico', bresil: 'Brazil', argentine: 'Argentina', chili: 'Chile', colombie: 'Colombia', perou: 'Peru',
+  chine: 'China', japon: 'Japan', coreedusud: 'South Korea', coree: 'South Korea', taiwan: 'Taiwan', hongkong: 'Hong Kong',
+  inde: 'India', thailande: 'Thailand', vietnam: 'Vietnam', malaisie: 'Malaysia', singapour: 'Singapore', indonesie: 'Indonesia',
+  philippines: 'Philippines', australie: 'Australia', nouvellezelande: 'New Zealand',
+  israel: 'Israel', emiratsarabesunis: 'United Arab Emirates', emirats: 'United Arab Emirates', dubai: 'United Arab Emirates',
+  arabiesaoudite: 'Saudi Arabia', qatar: 'Qatar', iran: 'Iran', egypte: 'Egypt', maroc: 'Morocco', algerie: 'Algeria', tunisie: 'Tunisia',
+  afriquedusud: 'South Africa', nigeria: 'Nigeria', kenya: 'Kenya', senegal: 'Senegal', cotedivoire: "Côte d'Ivoire",
+  kazakhstan: 'Kazakhstan', ouzbekistan: 'Uzbekistan', pakistan: 'Pakistan',
+};
+/* Pays affichés en vue « Europe » (le cadrage s'ajuste à eux) */
+const EUROPE_ATLAS = new Set(['Switzerland', 'Germany', 'Austria', 'France', 'Italy', 'Liechtenstein', 'Spain', 'Portugal', 'Belgium',
+  'Netherlands', 'Luxembourg', 'Monaco', 'United Kingdom', 'Ireland', 'Denmark', 'Sweden', 'Norway', 'Finland', 'Poland',
+  'Czechia', 'Slovakia', 'Hungary', 'Slovenia', 'Croatia', 'Serbia', 'Bosnia and Herz.', 'Montenegro', 'Albania', 'Macedonia',
+  'Kosovo', 'Greece', 'Bulgaria', 'Romania', 'Moldova', 'Ukraine', 'Belarus', 'Lithuania', 'Latvia', 'Estonia', 'Cyprus', 'Malta',
+  'Andorra', 'San Marino', 'Vatican', 'Iceland']);
+
+let worldAtlasPromise = null;
+function loadWorldAtlas() {
+  if (!worldAtlasPromise) {
+    worldAtlasPromise = fetch(WORLD_ATLAS_URL)
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(topo => ChartGeo.topojson.feature(topo, topo.objects.countries).features
+        .filter(f => f.properties.name !== 'Antarctica'))
+      .catch(err => { worldAtlasPromise = null; throw err; });
+  }
+  return worldAtlasPromise;
+}
+
+/* Vue Europe : on garde les pays européens, sans leurs territoires lointains
+   (Guyane, Réunion, Açores, Svalbard…) qui fausseraient le cadrage. */
+const EUROPE_BOX = { w: -25, e: 45, s: 34, n: 71.5 };
+let europeCache = null;
+function europeFeatures(features) {
+  if (europeCache && europeCache.src === features) return europeCache.list;
+  const inBox = ring => {
+    const lon = ring.reduce((a, p) => a + p[0], 0) / ring.length, lat = ring.reduce((a, p) => a + p[1], 0) / ring.length;
+    return lon >= EUROPE_BOX.w && lon <= EUROPE_BOX.e && lat >= EUROPE_BOX.s && lat <= EUROPE_BOX.n;
+  };
+  const list = features.filter(f => EUROPE_ATLAS.has(f.properties.name)).map(f => {
+    if (f.geometry.type !== 'MultiPolygon') return f;
+    const parts = f.geometry.coordinates.filter(poly => inBox(poly[0]));
+    return { ...f, geometry: { type: 'MultiPolygon', coordinates: parts } };
+  }).filter(f => f.geometry.type !== 'MultiPolygon' || f.geometry.coordinates.length);
+  europeCache = { src: features, list };
+  return list;
+}
+
+const atlasName = fr => COUNTRY_FR_TO_ATLAS[normalizeKey(fr)] || null;
+
+async function renderGeoMap(posts) {
+  const id = 'chart-geo-map';
+  const canvas = $(id), note = $('geo-map-note');
+  if (!canvas) return;
+  document.querySelectorAll('.geo-map-metric').forEach(b => b.classList.toggle('is-active', b.dataset.metric === state.geoMapMetric));
+  document.querySelectorAll('.geo-map-area').forEach(b => b.classList.toggle('is-active', b.dataset.area === state.geoMapArea));
+
+  if (typeof ChartGeo === 'undefined') { destroyChart(id); note.textContent = "La carte n'a pas pu se charger (connexion internet nécessaire)."; return; }
+  let features;
+  try { features = await loadWorldAtlas(); }
+  catch (e) { destroyChart(id); note.textContent = "Le fond de carte n'a pas pu se charger (connexion internet nécessaire)."; return; }
+
+  /* Une ligne par pays cité : les noms français regroupés derrière le même pays de la carte */
+  const byAtlas = {}, unplaced = new Set();
+  posts.forEach(d => d.pays.forEach(fr => {
+    const a = atlasName(fr);
+    if (!a) { unplaced.add(fr); return; }
+    (byAtlas[a] = byAtlas[a] || { names: new Set(), posts: [] });
+    byAtlas[a].names.add(fr);
+    if (!byAtlas[a].posts.includes(d)) byAtlas[a].posts.push(d);
+  }));
+  const stats = {};
+  Object.entries(byAtlas).forEach(([a, g]) => { stats[a] = { label: [...g.names].join(' / '), fr: [...g.names][0], n: g.posts.length, ratio: typicalRatio(g.posts) }; });
+
+  const metric = state.geoMapMetric;
+  const shown = state.geoMapArea === 'europe' ? europeFeatures(features) : features;
+  const valueOf = s => metric === 'posts' ? s.n : s.ratio;
+  const values = Object.values(stats).map(valueOf);
+  const max = Math.max(...values, metric === 'posts' ? 1 : 1.5);
+  const min = metric === 'posts' ? 0 : Math.min(...values, 0.5);
+
+  const d1 = cssVar('--color-data-1'), d5 = cssVar('--color-data-5');
+  const empty = cssVar('--color-bg-tertiary');
+  const border = cssVar('--color-bg');
+
+  destroyChart(id);
+  state.charts[id] = new Chart(canvas.getContext('2d'), {
+    type: 'choropleth',
+    data: {
+      labels: shown.map(f => f.properties.name),
+      datasets: [{
+        label: 'Pays',
+        outline: shown,
+        showOutline: true,
+        data: shown.map(f => ({ feature: f, value: stats[f.properties.name] ? valueOf(stats[f.properties.name]) : null })),
+        backgroundColor: ctx => {
+          const v = ctx.raw && ctx.raw.value;
+          if (v === null || v === undefined) return empty;
+          if (metric === 'posts') return hexToRgba(d1, 0.15 + 0.8 * Math.max(0, Math.min(1, (v - min) / ((max - min) || 1))));
+          /* Mêmes couleurs que les tableaux : bleu au-dessus d'un post typique, rouge en dessous */
+          const strength = Math.min(1, Math.abs(Math.log2(v || 0.01)) / 1.5);
+          return hexToRgba(v >= 1 ? d1 : d5, 0.12 + strength * 0.68);
+        },
+        borderColor: border,
+        borderWidth: 0.5,
+        hoverBorderColor: cssVar('--color-text'),
+        hoverBorderWidth: 1.5,
+      }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      showOutline: true,
+      onHover: (e, els) => { e.native.target.style.cursor = els.length && stats[shown[els[0].index].properties.name] ? 'pointer' : 'default'; },
+      onClick: (e, els) => {
+        if (!els.length) return;
+        const s = stats[shown[els[0].index].properties.name];
+        if (!s) return;
+        $('filter-pays').value = `pays:${s.fr}`;
+        applyFilters();
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          ...tooltipBase(),
+          filter: item => item.raw && item.raw.value !== null && item.raw.value !== undefined,
+          callbacks: {
+            title: items => { const s = stats[shown[items[0].dataIndex].properties.name]; return s ? s.label : ''; },
+            label: item => {
+              const s = stats[shown[item.dataIndex].properties.name];
+              return [` ${fmtX(s.ratio)} un post typique de l'année`, ` ${postsLabel(s.n)}${s.n < MIN_RELIABLE_POSTS ? ' · peu fiable' : ''}`, ' Clic : filtrer sur ce pays'];
+            },
+          },
+        },
+      },
+      scales: {
+        projection: { axis: 'x', projection: 'equalEarth' },
+        color: { axis: 'x', display: false },
+      },
+    },
+  });
+
+  const placed = Object.keys(stats).length;
+  note.textContent = (placed ? `${placed} pays sur la carte. Plus la couleur est foncée, ` +
+      (metric === 'posts' ? 'plus tu as publié sur ce pays.' : "plus l'écart avec un post typique de l'année est grand : en bleu au-dessus, en rouge en dessous.") +
+      ' Clique sur un pays pour filtrer tout le tableau de bord.' : 'Aucun pays de la sélection ne peut être placé sur la carte.') +
+    (unplaced.size ? ` Non reconnus : ${[...unplaced].join(', ')}.` : '');
 }
 
 function takeawaysGeo(posts, data) {
