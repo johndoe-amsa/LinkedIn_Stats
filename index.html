@@ -195,6 +195,22 @@
             </select>
           </div>
 
+          <!-- Présence humaine (colonne facultative « Humain ») -->
+          <div class="filter-group" id="filter-humain-group" hidden>
+            <label class="filter-group__label" for="filter-humain">Personnes visibles</label>
+            <select class="filter-group__select" id="filter-humain" aria-label="Filtrer par présence humaine">
+              <option value="">Tous les posts</option>
+            </select>
+          </div>
+
+          <!-- Zone et pays (colonne facultative « Pays Cible ») -->
+          <div class="filter-group" id="filter-pays-group" hidden>
+            <label class="filter-group__label" for="filter-pays">Zone ou pays</label>
+            <select class="filter-group__select" id="filter-pays" aria-label="Filtrer par zone ou pays ciblé">
+              <option value="">Toutes les zones</option>
+            </select>
+          </div>
+
           <button type="button" class="btn btn--ghost btn--sm sidebar__reset-btn" id="reset-filters-btn" aria-label="Réinitialiser les filtres">
             <i data-lucide="x" aria-hidden="true"></i>
             Réinitialiser
@@ -1175,6 +1191,8 @@
                     <button class="btn btn--ghost btn--sm annual-dim-toggle" data-dim="media" type="button" aria-pressed="false">Format</button>
                     <button class="btn btn--ghost btn--sm annual-dim-toggle" data-dim="jour" type="button" aria-pressed="false">Jour</button>
                     <button class="btn btn--ghost btn--sm annual-dim-toggle" data-dim="creneau" type="button" aria-pressed="false">Moment</button>
+                    <button class="btn btn--ghost btn--sm annual-dim-toggle" data-dim="humain" type="button" aria-pressed="false" hidden>Humain</button>
+                    <button class="btn btn--ghost btn--sm annual-dim-toggle" data-dim="zone" type="button" aria-pressed="false" hidden>Zone</button>
                   </div>
                 <div class="chart-info-wrapper">
                   <button class="chart-info-btn" type="button" aria-label="Comment lire : Qu&#x27;est-ce qui marche durablement ?">
@@ -1184,7 +1202,7 @@
                     <p class="chart-info-popover__title">Comment lire ce bloc</p>
                     <div class="chart-info-popover__section">
                       <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                      <p class="chart-info-popover__text">Pour chaque thème, format, jour ou moment de la journée : sa performance chaque année, mesurée par rapport à la normale de cette année-là, puis une piste pour l'an prochain.</p>
+                      <p class="chart-info-popover__text">Pour chaque thème, format, jour, moment de la journée, présence humaine ou zone : sa performance chaque année, mesurée par rapport à la normale de cette année-là, puis une piste pour l'an prochain.</p>
                     </div>
                     <div class="chart-info-popover__section">
                       <p class="chart-info-popover__section-label">Comment le lire</p>
@@ -1637,6 +1655,10 @@
             <button class="ct-mode-toggle" data-mode="compare" type="button" aria-pressed="false">
               <i data-lucide="git-compare-arrows" aria-hidden="true"></i>
               Deux thèmes face à face
+            </button>
+            <button class="ct-mode-toggle" data-mode="geo" type="button" aria-pressed="false" id="ct-geo-btn" hidden>
+              <i data-lucide="globe" aria-hidden="true"></i>
+              Zones géographiques
             </button>
           </div>
 
@@ -2279,6 +2301,147 @@
             </div><!-- /#ct-content -->
           </div><!-- /#ct-compare -->
 
+          <!-- ─── MODE ZONES GÉOGRAPHIQUES ─── -->
+          <div id="ct-geo" hidden>
+
+            <section class="takeaways" id="takeaways-geo" hidden aria-label="À retenir">
+              <p class="takeaways__title"><i data-lucide="lightbulb" aria-hidden="true"></i>À retenir</p>
+              <ul class="takeaways__list"></ul>
+            </section>
+
+            <section class="charts-grid" aria-label="Zones géographiques">
+              <div class="chart-card chart-card--wide">
+                <div class="chart-card__header">
+                  <div>
+                    <p class="chart-card__label">Zones</p>
+                    <h3 class="chart-card__title">Mes posts marchent-ils mieux en Suisse ou à l'étranger ?</h3>
+                    <p class="chart-card__desc">Les posts regroupés selon le pays dont ils parlent, comparés au post typique de leur année.</p>
+                  </div>
+                <div class="chart-info-wrapper">
+                  <button class="chart-info-btn" type="button" aria-label="Comment lire : Mes posts marchent-ils mieux en Suisse ou à l&#x27;étranger ?">
+                    <i data-lucide="info" aria-hidden="true"></i>
+                  </button>
+                  <div class="chart-info-popover" role="tooltip">
+                    <p class="chart-info-popover__title">Comment lire ce bloc</p>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Ce que ça montre</p>
+                      <p class="chart-info-popover__text">Quatre groupes : les posts qui parlent seulement de la Suisse, de la Suisse et d'autres pays, seulement de l'étranger, ou d'aucun pays (Global).</p>
+                    </div>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Comment le lire</p>
+                      <p class="chart-info-popover__text">×2,0 : deux fois les impressions d'un post typique de la même année. Chaque post est comparé à son année, ce qui permet de mélanger les années sans que la croissance du compte fausse le résultat.</p>
+                    </div>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Attention à</p>
+                      <p class="chart-info-popover__text">Les filtres de la barre latérale s'appliquent : avec un filtre de thème, tu vois par exemple les salons seuls.</p>
+                    </div>
+                  </div>
+                </div>
+                </div>
+                <div class="chart-card__body chart-card__body--table">
+                  <div class="table-wrapper" id="geo-zones"></div>
+                </div>
+              </div>
+              <div class="chart-card chart-card--wide">
+                <div class="chart-card__header">
+                  <div>
+                    <p class="chart-card__label">Pays par pays</p>
+                    <h3 class="chart-card__title">Quels pays touchent mon audience ?</h3>
+                    <p class="chart-card__desc">Un post qui cite plusieurs pays compte dans chacun d'eux.</p>
+                  </div>
+                <div class="chart-info-wrapper">
+                  <button class="chart-info-btn" type="button" aria-label="Comment lire : Quels pays touchent mon audience ?">
+                    <i data-lucide="info" aria-hidden="true"></i>
+                  </button>
+                  <div class="chart-info-popover" role="tooltip">
+                    <p class="chart-info-popover__title">Comment lire ce bloc</p>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Ce que ça montre</p>
+                      <p class="chart-info-popover__text">Pour chaque pays cité dans la colonne « Pays Cible » : le nombre de posts, leur résultat et le meilleur d'entre eux.</p>
+                    </div>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Comment le lire</p>
+                      <p class="chart-info-popover__text">×2,0 : deux fois les impressions d'un post typique de la même année. Chaque post est comparé à son année, ce qui permet de mélanger les années sans que la croissance du compte fausse le résultat.</p>
+                    </div>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Attention à</p>
+                      <p class="chart-info-popover__text">Un pays avec 1 ou 2 posts (ligne grisée) reflète ces posts, pas une tendance. Un post qui cite cinq pays compte cinq fois.</p>
+                    </div>
+                  </div>
+                </div>
+                </div>
+                <div class="chart-card__body chart-card__body--table">
+                  <div class="table-wrapper" id="geo-countries"></div>
+                </div>
+              </div>
+              <div class="chart-card chart-card--wide">
+                <div class="chart-card__header">
+                  <div>
+                    <p class="chart-card__label">Avec qui, et où ?</p>
+                    <h3 class="chart-card__title">Les visages compensent-ils la distance ?</h3>
+                    <p class="chart-card__desc">Chaque case croise la présence humaine et la zone ciblée.</p>
+                  </div>
+                <div class="chart-info-wrapper">
+                  <button class="chart-info-btn" type="button" aria-label="Comment lire : Les visages compensent-ils la distance ?">
+                    <i data-lucide="info" aria-hidden="true"></i>
+                  </button>
+                  <div class="chart-info-popover" role="tooltip">
+                    <p class="chart-info-popover__title">Comment lire ce bloc</p>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Ce que ça montre</p>
+                      <p class="chart-info-popover__text">Le résultat des posts selon qu'on y voit des personnes ou non, et selon la zone dont ils parlent.</p>
+                    </div>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Comment le lire</p>
+                      <p class="chart-info-popover__text">Compare les cases d'une même colonne : elles disent si les visages aident dans cette zone. Compare les cases d'une même ligne : elles disent si la zone pèse, à présence humaine égale.</p>
+                    </div>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Attention à</p>
+                      <p class="chart-info-popover__text">Une case entourée de pointillés compte moins de 3 posts.</p>
+                    </div>
+                  </div>
+                </div>
+                </div>
+                <div class="chart-card__body chart-card__body--table">
+                  <div class="table-wrapper" id="geo-cross"></div>
+                </div>
+              </div>
+              <div class="chart-card chart-card--wide is-detail">
+                <div class="chart-card__header">
+                  <div>
+                    <p class="chart-card__label">Sujets × zones</p>
+                    <h3 class="chart-card__title">Quels sujets marchent selon la zone ?</h3>
+                    <p class="chart-card__desc">Chaque case croise un thème et la zone ciblée.</p>
+                  </div>
+                <div class="chart-info-wrapper">
+                  <button class="chart-info-btn" type="button" aria-label="Comment lire : Quels sujets marchent selon la zone ?">
+                    <i data-lucide="info" aria-hidden="true"></i>
+                  </button>
+                  <div class="chart-info-popover" role="tooltip">
+                    <p class="chart-info-popover__title">Comment lire ce bloc</p>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Ce que ça montre</p>
+                      <p class="chart-info-popover__text">Le résultat de chaque thème, séparé selon la zone dont parle le post.</p>
+                    </div>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Comment le lire</p>
+                      <p class="chart-info-popover__text">Utile pour les salons : compare un même thème en Suisse et à l'étranger.</p>
+                    </div>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Attention à</p>
+                      <p class="chart-info-popover__text">Beaucoup de cases comptent peu de posts : lis-les comme des pistes, pas comme des preuves.</p>
+                    </div>
+                  </div>
+                </div>
+                </div>
+                <div class="chart-card__body chart-card__body--table">
+                  <div class="table-wrapper" id="geo-themes"></div>
+                </div>
+              </div>
+            </section>
+          </div><!-- /#ct-geo -->
+
+
         </div><!-- /#panel-compare-themes -->
 
         <!-- ══════════════════════════════════════════
@@ -2559,6 +2722,14 @@
           <section class="glossary__group">
             <h3 class="glossary__group-title">Audience</h3>
             <dl class="glossary__list">
+              <div class="glossary__item">
+                <dt>Zone ciblée</dt>
+                <dd>Tirée de la colonne « Pays Cible » : Suisse (le post ne parle que de la Suisse), Suisse + étranger, Étranger (que d'autres pays) ou Global (aucun pays en particulier).</dd>
+              </div>
+              <div class="glossary__item">
+                <dt>Vs post typique (×)</dt>
+                <dd>Impressions d'un post typique du groupe ÷ impressions d'un post typique de la même année. ×2,0 : deux fois plus vu qu'un post ordinaire de l'année. Permet de comparer des années où le compte n'avait pas la même taille.</dd>
+              </div>
               <div class="glossary__item">
                 <dt>Croissance mensuelle</dt>
                 <dd>Abonnés gagnés dans le mois ÷ abonnés du mois précédent. Le « mois typique » est la médiane des mois de la période.</dd>

@@ -3546,3 +3546,14 @@ td .engagement-pill--high { color: var(--color-success); }
     grid-template-columns: 1fr;
   }
 }
+
+/* Contenus — Zones géographiques */
+#ct-geo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+#ct-geo[hidden] {
+  display: none;
+}

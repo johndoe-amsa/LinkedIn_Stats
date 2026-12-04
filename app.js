@@ -17,7 +17,7 @@ const state = {
   subscriberData: [],  /* [{ date, abonnes }] — feuille "Abonnés" du fichier Excel */
 
   /* Filters */
-  filters: { theme: '', media: '', dateFrom: null, dateTo: null },
+  filters: { theme: '', media: '', humain: '', pays: '', dateFrom: null, dateTo: null },
 
   /* Active tab */
   activeTab: 'bilan',
@@ -49,7 +49,7 @@ const state = {
   statsMode: 'bilan',      // 'bilan' | 'evolution'
 
   /* Thèmes tab: mode toggle + selected theme for analyse */
-  themeMode:  'overview',  // 'overview' | 'analyse' | 'compare'
+  themeMode:  'overview',  // 'overview' | 'analyse' | 'compare' | 'geo'
 
   /* Niveau de détail : 'essentielle' masque les analyses détaillées (.is-detail) */
   viewLevel: 'essentielle', // 'essentielle' | 'complete'
@@ -306,6 +306,9 @@ function parseRows(rows) {
       const media         = (get('Media') || get('Média') || '—').trim() || '—';
       const type          = (get('Type') || '—').trim() || '—';
       const publication   = (get('Publication') || '').trim();
+      /* Colonnes facultatives : présence humaine et pays ciblés */
+      const humainRaw     = String(get('Humain') || '').trim();
+      const paysRaw       = String(get('Pays Cible') || get('Pays') || '').trim();
 
       const interactions      = reactions + commentaires + republis;
       const totalInteractions = interactions + clics;
@@ -328,6 +331,7 @@ function parseRows(rows) {
         tauxClics, tauxEngagement, tauxEngagementHorsClics,
         theme, media, type,
         interactions, totalInteractions,
+        humainRaw, paysRaw,
         dateRaw: get('Date'),
       };
     })
@@ -379,13 +383,73 @@ async function handleUrl(url) {
   }
 }
 
+/* ─── Présence humaine et pays ciblés (colonnes facultatives) ──
+   « Humain » : Aucun, Portrait, Duo, Groupe.
+   « Pays Cible » : un ou plusieurs pays séparés par « / », ou « Global »
+   quand le post ne vise aucun pays. Majuscules, accents et espaces sont
+   ignorés pour reconnaître un même pays (« Etats-Unis » = « États-Unis »). */
+const HUMAIN_ORDER = ['Aucun', 'Portrait', 'Duo', 'Groupe'];
+const ZONE_ORDER   = ['Suisse', 'Suisse + étranger', 'Étranger', 'Global'];
+const HOME_COUNTRY = 'suisse';
+
+const splitCountries = raw => String(raw || '').split('/').map(x => x.trim()).filter(Boolean);
+const accentCount    = str => (str.normalize('NFD').match(/[̀-ͯ]/g) || []).length;
+const capitalize     = str => str.charAt(0).toUpperCase() + str.slice(1).toLowerCase();
+
+function enrichPeopleAndPlaces(data) {
+  /* Une seule orthographe par pays : celle qui porte le plus d'accents */
+  const names = {};
+  data.forEach(d => splitCountries(d.paysRaw).forEach(n => {
+    const k = normalizeKey(n);
+    if (!names[k] || accentCount(n) > accentCount(names[k])) names[k] = n;
+  }));
+  const humains = {};
+  HUMAIN_ORDER.forEach(h => { humains[normalizeKey(h)] = h; });
+
+  data.forEach(d => {
+    const hk = normalizeKey(d.humainRaw || '');
+    d.humain = hk ? (humains[hk] || capitalize(d.humainRaw)) : null;
+
+    const list = splitCountries(d.paysRaw).filter(n => normalizeKey(n) !== 'global');
+    const saysGlobal = splitCountries(d.paysRaw).some(n => normalizeKey(n) === 'global');
+    d.pays = [...new Set(list.map(n => names[normalizeKey(n)]))];
+    const home = d.pays.filter(n => normalizeKey(n) === HOME_COUNTRY).length;
+    d.zone = d.pays.length === 0 ? (saysGlobal ? 'Global' : null)
+           : home === d.pays.length ? 'Suisse'
+           : home ? 'Suisse + étranger' : 'Étranger';
+  });
+  state.hasHumain = data.some(d => d.humain);
+  state.hasPays   = data.some(d => d.zone);
+}
+
+/* Impressions d'un post ÷ post typique de son année, sur tout le fichier :
+   permet de comparer des posts d'années où le compte n'avait pas la même taille. */
+const relToYear = d => {
+  const m = state.yearMedians && state.yearMedians[d.date.getFullYear()];
+  return m ? d.impressions / m : 0;
+};
+
+/* « Suisse », « Espagne/Portugal », « Global » : pour les sous-titres de posts */
+const placeLabel = d => d.pays && d.pays.length ? d.pays.join('/') : d.zone;
+
+function sortByOrder(keys, order) {
+  return [...keys].sort((a, b) => {
+    const ia = order.indexOf(a), ib = order.indexOf(b);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || String(a).localeCompare(String(b), 'fr');
+  });
+}
+
 function finalizeParsedData(data, subscriberData, filename) {
   if (data.length === 0) {
     showUploadError('Aucune ligne valide trouvée. Vérifiez le format du fichier.');
     return;
   }
+  enrichPeopleAndPlaces(data);
   state.rawData = data;
   state.filteredData = [...data];
+  state.yearMedians = {};
+  Object.entries(groupBy(data.map(d => ({ y: d.date.getFullYear(), imp: d.impressions })), 'y'))
+    .forEach(([y, list]) => { state.yearMedians[y] = median(list.map(l => l.imp)); });
   state.subscriberData = subscriberData || [];
   state.filename = filename;
   $('upload-screen').hidden = true;
@@ -448,11 +512,14 @@ function initDashboard() {
 
   populateFilter('filter-theme', 'theme', 'Tous les thèmes');
   populateFilter('filter-media', 'media', 'Tous les médias');
+  populatePeoplePlaceFilters();
   populateDateRange();
 
   /* Event listeners */
   filterTheme.addEventListener('change', applyFilters);
   filterMedia.addEventListener('change', applyFilters);
+  $('filter-humain').addEventListener('change', applyFilters);
+  $('filter-pays').addEventListener('change', applyFilters);
   filterDateFrom.addEventListener('change', () => { clearQuickDateActive(); applyFilters(); });
   filterDateTo.addEventListener('change', () => { clearQuickDateActive(); applyFilters(); });
   document.querySelectorAll('.date-quick-btn').forEach(btn => {
@@ -651,6 +718,28 @@ function populateFilter(selectId, dataKey, defaultLabel) {
     values.map(v => `<option value="${v}">${v}</option>`).join('');
 }
 
+/* Filtres « Personnes visibles » et « Zone ou pays » : masqués si le fichier
+   n'a pas les colonnes. Le filtre pays garde un post s'il cite ce pays,
+   même parmi d'autres. */
+function populatePeoplePlaceFilters() {
+  const hum = sortByOrder([...new Set(state.rawData.map(d => d.humain).filter(Boolean))], HUMAIN_ORDER);
+  $('filter-humain-group').hidden = !hum.length;
+  $('filter-humain').innerHTML = '<option value="">Tous les posts</option>' +
+    hum.map(h => `<option value="${escHtml(h)}">${escHtml(h)}</option>`).join('');
+
+  const zones = sortByOrder([...new Set(state.rawData.map(d => d.zone).filter(Boolean))], ZONE_ORDER);
+  const pays  = [...new Set(state.rawData.flatMap(d => d.pays || []))].sort((a, b) => a.localeCompare(b, 'fr'));
+  $('filter-pays-group').hidden = !zones.length;
+  $('filter-pays').innerHTML = '<option value="">Toutes les zones</option>' +
+    `<optgroup label="Zones">${zones.map(z => `<option value="zone:${escHtml(z)}">${escHtml(z)}</option>`).join('')}</optgroup>` +
+    `<optgroup label="Pays">${pays.map(c => `<option value="pays:${escHtml(c)}">${escHtml(c)}</option>`).join('')}</optgroup>`;
+}
+
+function matchesPlaceFilter(row, value) {
+  const [kind, name] = [value.slice(0, value.indexOf(':')), value.slice(value.indexOf(':') + 1)];
+  return kind === 'zone' ? row.zone === name : (row.pays || []).includes(name);
+}
+
 function populateDateRange() {
   const dates = state.rawData.map(d => d.date).filter(Boolean);
   if (dates.length === 0) return;
@@ -674,7 +763,7 @@ function resetDashboard() {
   state.filteredData = [];
   state.subscriberData = [];
   state.filename = '';
-  state.filters = { theme: '', media: '', dateFrom: null, dateTo: null };
+  state.filters = { theme: '', media: '', humain: '', pays: '', dateFrom: null, dateTo: null };
   state.activeTab = 'bilan';
   state.searchQuery = '';
   state.sortCol = 'engagement';
@@ -720,6 +809,7 @@ const CONTENUS_TITLES = {
   overview: 'Quels sujets et formats marchent ?',
   analyse:  'Que donne un thème en détail ?',
   compare:  'Quel thème marche le mieux ?',
+  geo:      'Où mes posts marchent-ils le mieux ?',
 };
 const HISTORIQUE_TITLES = {
   bilan:     "Que retenir de l'année ?",
@@ -823,12 +913,16 @@ function updateViewHint() {
 function applyFilters() {
   state.filters.theme = filterTheme.value;
   state.filters.media = filterMedia.value;
+  state.filters.humain = $('filter-humain').value;
+  state.filters.pays   = $('filter-pays').value;
   state.filters.dateFrom = filterDateFrom.value ? new Date(filterDateFrom.value) : null;
   state.filters.dateTo   = filterDateTo.value   ? new Date(filterDateTo.value + 'T23:59:59') : null;
 
   state.filteredData = state.rawData.filter(row => {
     if (state.filters.theme && row.theme !== state.filters.theme) return false;
     if (state.filters.media && row.media !== state.filters.media) return false;
+    if (state.filters.humain && row.humain !== state.filters.humain) return false;
+    if (state.filters.pays && !matchesPlaceFilter(row, state.filters.pays)) return false;
     if (state.filters.dateFrom && row.date < state.filters.dateFrom) return false;
     if (state.filters.dateTo && row.date > state.filters.dateTo) return false;
     return true;
@@ -845,7 +939,7 @@ function applyFilters() {
 
 function hasActiveFilter() {
   const f = state.filters;
-  return !!(f.theme || f.media || f.dateFrom || f.dateTo);
+  return !!(f.theme || f.media || f.humain || f.pays || f.dateFrom || f.dateTo);
 }
 
 /* Rappelle les filtres en tête de chaque onglet : sans ce rappel, on oublie
@@ -863,6 +957,8 @@ function renderActiveFilters() {
   else if (f.dateTo)          chips.push(`Jusqu'au ${formatDisplayDate(f.dateTo)}`);
   if (f.theme) chips.push(`Thème : ${f.theme}`);
   if (f.media) chips.push(`Format : ${f.media}`);
+  if (f.humain) chips.push(`Personnes : ${f.humain}`);
+  if (f.pays) chips.push(`${f.pays.startsWith('zone:') ? 'Zone' : 'Pays'} : ${f.pays.slice(f.pays.indexOf(':') + 1)}`);
 
   $('active-filters-list').innerHTML = chips
     .map(c => `<span class="badge badge--neutral">${escHtml(c)}</span>`).join('');
@@ -894,6 +990,8 @@ function setNormBadge(id, value, normal, { higherIsBetter = true, what = '' } = 
 function resetFilters() {
   filterTheme.value = '';
   filterMedia.value = '';
+  $('filter-humain').value = '';
+  $('filter-pays').value = '';
   filterDateFrom.value = '';
   filterDateTo.value = '';
   clearQuickDateActive();
@@ -3650,14 +3748,17 @@ function renderCTDelta(themeDataMap, themeA, themeB, themeColorMap) {
  * selon state.themeMode.
  */
 function renderThemePanel(data) {
+  $('ct-geo-btn').hidden = !state.hasPays;
+  if (state.themeMode === 'geo' && !state.hasPays) state.themeMode = 'overview';
   renderTSModeToggle();
 
-  const sections = { overview: $('ct-overview'), analyse: $('ct-analyse'), compare: $('ct-compare') };
+  const sections = { overview: $('ct-overview'), analyse: $('ct-analyse'), compare: $('ct-compare'), geo: $('ct-geo') };
   Object.entries(sections).forEach(([mode, el]) => { if (el) el.hidden = mode !== state.themeMode; });
   $('tab-section-title').textContent = CONTENUS_TITLES[state.themeMode];
 
   if (state.themeMode === 'overview')     { renderTakeaways('contenus', takeawaysContenus(data)); renderMatrice(data); }
   else if (state.themeMode === 'analyse') renderThemeStats(data);
+  else if (state.themeMode === 'geo')     renderGeo(data);
   else                                    renderCompareThemes(data);
 
   if (window.lucide) lucide.createIcons({ attrs: { 'stroke-width': '2' } });
@@ -5050,7 +5151,7 @@ function renderAnnualTopFlop(cur) {
   const sorted = [...cur].sort((a, b) => b.impressions - a.impressions);
   const n = Math.min(5, Math.floor(sorted.length / 2));
   const line = d => `<tr><td scope="row">${escHtml(truncate(d.publication || 'Sans titre', 45))}` +
-    `<span class="annual-sub">${formatDisplayDate(d.date)} · ${escHtml(d.theme)} · ${escHtml(d.media)}</span></td>` +
+    `<span class="annual-sub">${[formatDisplayDate(d.date), d.theme, d.media, d.humain, placeLabel(d)].filter(Boolean).map(escHtml).join(' · ')}</span></td>` +
     `<td>${fmt(d.impressions)}</td><td><strong>×${fmtDec(typ ? d.impressions / typ : 0)}</strong></td></tr>`;
   const table = (title, list) => `<div><p class="annual-list-title">${title}</p>` +
     `<table class="heatmap-table annual-table annual-topflop"><thead><tr><th scope="col">Post</th><th scope="col">Impressions</th><th scope="col">Vs post typique</th></tr></thead>` +
@@ -5130,6 +5231,8 @@ function renderAnnualFollowersChart(p) {
 function annualDimKey(dim) {
   switch (dim) {
     case 'media':   return d => d.media;
+    case 'humain':  return d => d.humain;
+    case 'zone':    return d => d.zone;
     case 'jour':    return d => d.date.getDay();
     case 'creneau': return d => {
       if (!hasHour(d)) return null;
@@ -5139,7 +5242,7 @@ function annualDimKey(dim) {
     default:        return d => d.theme;
   }
 }
-const annualDimLabel = { theme: 'Thème', media: 'Format', jour: 'Jour', creneau: 'Moment' };
+const annualDimLabel = { theme: 'Thème', media: 'Format', jour: 'Jour', creneau: 'Moment', humain: 'Personnes visibles', zone: 'Zone ciblée' };
 function annualKeyLabel(dim, k) {
   if (dim === 'jour') return JOURS_LONGS[k].replace(/^./, c => c.toUpperCase());
   if (dim === 'creneau') {
@@ -5212,8 +5315,11 @@ function annualCell(ratio, count) {
 }
 
 function renderAnnualMatrix(endYear) {
+  const available = { humain: state.hasHumain, zone: state.hasPays };
+  if (available[state.annualDim] === false) state.annualDim = 'theme';
   const dim = state.annualDim;
   document.querySelectorAll('.annual-dim-toggle').forEach(b => {
+    if (b.dataset.dim in available) b.hidden = !available[b.dataset.dim];
     const on = b.dataset.dim === dim;
     b.classList.toggle('is-active', on);
     b.setAttribute('aria-pressed', on);
@@ -5387,7 +5493,8 @@ function takeawaysAnnuel(p, cur, mCur, mPrev) {
     const best = byMonth.indexOf(Math.max(...byMonth));
     const share = mCur.impressions ? byMonth[best] / mCur.impressions * 100 : 0;
     const top = cur.filter(d => d.date.getMonth() === best).sort((a, b) => b.impressions - a.impressions)[0];
-    out.push(`Le mois de ${strong(MONTHS_LONG[best])} pèse ${strong(fmtDec(share, 0) + ' %')} des impressions ` +
+    const de = /^[aeiouo]/.test(MONTHS_LONG[best].normalize('NFD')) ? "d'" : 'de ';
+    out.push(`Le mois ${de}${strong(MONTHS_LONG[best])} pèse ${strong(fmtDec(share, 0) + ' %')} des impressions ` +
              `(porté par ${quoted(truncate(top.publication || 'Sans titre', 50))}), et tes 5 posts les plus vus en pèsent ${strong(fmtDec(mCur.top5, 0) + ' %')}.`);
   }
 
@@ -5395,7 +5502,8 @@ function takeawaysAnnuel(p, cur, mCur, mPrev) {
   const { years, rows } = annualGroupStats(p.year, 'theme');
   const strongRows = rows.filter(r => r.verdict.cls === 'success').slice(0, 3);
   if (strongRows.length) {
-    const names = strongRows.map(r => `${strong(quoted(r.key))} (×${fmtDec(r.global)})`).join(', ').replace(/, ([^,]*)$/, ' et $1');
+    const parts = strongRows.map(r => `${strong(quoted(r.key))} (×${fmtDec(r.global)})`);
+    const names = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} et ${parts[parts.length - 1]}` : parts[0];
     out.push(`${strongRows.length > 1 ? 'Les thèmes' : 'Le thème'} ${names} ${strongRows.length > 1 ? 'marchent' : 'marche'} durablement : ` +
              `au-dessus de la normale presque chaque année depuis ${years[0]}.`);
   }
@@ -5403,6 +5511,32 @@ function takeawaysAnnuel(p, cur, mCur, mPrev) {
   if (most && most.global < 0.9 && most.total >= ANNUAL_MIN_GROUP_POSTS) {
     out.push(`Ton thème le plus publié depuis ${years[0]}, ${quoted(most.key)} (${postsLabel(most.total)}), reste en dessous de la normale ` +
              `(${strong('×' + fmtDec(most.global))}).`);
+  }
+
+  /* Personnes visibles et zone ciblée, sur la même fenêtre de 4 ans */
+  const effect = (dim, a, b) => {
+    const g = annualGroupStats(p.year, dim).rows;
+    const pick = keys => {
+      const rel = [];
+      state.rawData.filter(d => yearOf(d) >= years[0] && yearOf(d) <= p.year && keys.includes(annualDimKey(dim)(d)))
+        .forEach(d => rel.push(relToYear(d)));
+      return rel.length >= ANNUAL_MIN_GROUP_POSTS ? { n: rel.length, ratio: median(rel) } : null;
+    };
+    return g.length ? [pick(a), pick(b)] : [null, null];
+  };
+  if (state.hasHumain) {
+    const [withP, without] = effect('humain', ['Portrait', 'Duo', 'Groupe'], ['Aucun']);
+    if (withP && without && Math.abs(withP.ratio - without.ratio) >= 0.15) {
+      out.push(`Les posts où l'on voit des personnes font ${strong('×' + fmtDec(withP.ratio))} un post ordinaire, ` +
+               `contre ${strong('×' + fmtDec(without.ratio))} sans personne (depuis ${years[0]}).`);
+    }
+  }
+  if (state.hasPays) {
+    const [home, abroad] = effect('zone', ['Suisse'], ['Étranger']);
+    if (home && abroad && Math.abs(home.ratio - abroad.ratio) >= 0.15) {
+      out.push(`Les posts qui parlent de la Suisse font ${strong('×' + fmtDec(home.ratio))} un post ordinaire, ` +
+               `contre ${strong('×' + fmtDec(abroad.ratio))} pour ceux qui parlent seulement de l'étranger (depuis ${years[0]}).`);
+    }
   }
 
   if (mCur.sansCom !== null) {
@@ -5413,6 +5547,135 @@ function takeawaysAnnuel(p, cur, mCur, mPrev) {
     out.push(mPrev && mPrev.abonnes !== null
       ? `Tu as gagné ${strong(fmt(mCur.abonnes))} abonnés, contre ${fmt(mPrev.abonnes)} sur la même période en ${p.prev}.`
       : `Tu as gagné ${strong(fmt(mCur.abonnes))} abonnés.`);
+  }
+  return out;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   CONTENUS — ZONES GÉOGRAPHIQUES : où mes posts marchent-ils le mieux ?
+   Chaque post est comparé au post typique de son année (relToYear) :
+   on peut mélanger les années sans que la croissance du compte fausse
+   le résultat. Les filtres de la barre latérale s'appliquent.
+   ═══════════════════════════════════════════════════════════════ */
+
+function geoStats(posts) {
+  const best = [...posts].sort((a, b) => b.impressions - a.impressions)[0];
+  return {
+    n: posts.length,
+    ratio: median(posts.map(relToYear)),
+    typ: median(posts.map(d => d.impressions)),
+    hc: median(posts.map(d => d.tauxEngagementHorsClics)),
+    best,
+    years: [...new Set(posts.map(d => d.date.getFullYear()))].sort((a, b) => a - b),
+  };
+}
+
+const geoBestCell = st => st.best
+  ? `<td class="annual-cell--text">${escHtml(truncate(st.best.publication || 'Sans titre', 34))}` +
+    `<span class="annual-sub">${formatDisplayDate(st.best.date)} · ${fmt(st.best.impressions)} impressions</span></td>`
+  : '<td>—</td>';
+
+const geoYears = ys => ys.length > 1 ? `${ys[0]}–${ys[ys.length - 1]}` : String(ys[0]);
+
+function geoEmpty(box, text) {
+  box.innerHTML = `<div class="empty-state"><i data-lucide="globe" aria-hidden="true"></i>` +
+    `<p class="empty-state__title">Données insuffisantes</p><p class="empty-state__desc">${text}</p></div>`;
+}
+
+/* Tableau croisé : lignes × colonnes, une case = ratio vs post typique + nombre de posts */
+function geoCrossTable(boxId, posts, rowKey, rowOrder, rowLabel) {
+  const box = $(boxId);
+  const zones = sortByOrder([...new Set(posts.map(d => d.zone).filter(Boolean))], ZONE_ORDER);
+  const rowsKeys = sortByOrder([...new Set(posts.map(rowKey).filter(k => k && k !== '—'))], rowOrder);
+  if (!zones.length || !rowsKeys.length) { geoEmpty(box, 'Aucun post ne porte à la fois ces deux informations.'); return; }
+  let hasThin = false;
+  const head = `<thead><tr><th scope="col">${rowLabel}</th>${zones.map(z => `<th scope="col">${escHtml(z)}</th>`).join('')}</tr></thead>`;
+  const body = rowsKeys.map(k => `<tr><td scope="row">${escHtml(k)}</td>` + zones.map(z => {
+    const list = posts.filter(d => rowKey(d) === k && d.zone === z);
+    if (!list.length) return '<td class="heatmap-cell--empty">—</td>';
+    if (list.length < MIN_RELIABLE_POSTS) hasThin = true;
+    return annualCell(median(list.map(relToYear)), list.length);
+  }).join('') + '</tr>').join('');
+  box.innerHTML = `<table class="heatmap-table" aria-label="${rowLabel} par zone">${head}<tbody>${body}</tbody></table>` + (hasThin ? THIN_LEGEND : '');
+}
+
+function renderGeo(data) {
+  const posts = data.filter(d => d.zone);
+
+  /* Zones */
+  const zonesBox = $('geo-zones');
+  const zones = sortByOrder([...new Set(posts.map(d => d.zone))], ZONE_ORDER);
+  if (!zones.length) {
+    geoEmpty(zonesBox, "Aucun post de la sélection n'a de pays renseigné.");
+  } else {
+    const rows = zones.map(z => {
+      const st = geoStats(posts.filter(d => d.zone === z));
+      return `<tr><td scope="row">${escHtml(z)}</td>${annualCell(st.ratio, st.n)}<td>${fmt(st.typ)}</td>` +
+        `<td>${fmtPct(st.hc)}</td>${geoBestCell(st)}</tr>`;
+    }).join('');
+    zonesBox.innerHTML = `<table class="heatmap-table annual-table" aria-label="Résultats par zone">` +
+      `<thead><tr><th scope="col">Zone</th><th scope="col">Vs post typique</th><th scope="col">Impressions d'un post typique</th>` +
+      `<th scope="col">Engagement hors clics</th><th scope="col">Meilleur post</th></tr></thead><tbody>${rows}</tbody></table>`;
+  }
+
+  /* Pays par pays */
+  const countriesBox = $('geo-countries');
+  const countries = [...new Set(posts.flatMap(d => d.pays))];
+  if (!countries.length) {
+    geoEmpty(countriesBox, "Aucun pays précis n'est cité dans la sélection.");
+  } else {
+    const stats = countries.map(c => ({ c, ...geoStats(posts.filter(d => d.pays.includes(c))) }))
+      .sort((a, b) => b.n - a.n || b.ratio - a.ratio);
+    const rows = stats.map(st => `<tr${st.n < MIN_RELIABLE_POSTS ? ' class="annual-row--thin"' : ''}>` +
+      `<td scope="row">${escHtml(st.c)}</td>${annualCell(st.ratio, st.n)}<td>${fmt(st.typ)}</td><td>${fmtPct(st.hc)}</td>` +
+      `<td>${geoYears(st.years)}</td>${geoBestCell(st)}</tr>`).join('');
+    countriesBox.innerHTML = `<table class="heatmap-table annual-table" aria-label="Résultats par pays">` +
+      `<thead><tr><th scope="col">Pays</th><th scope="col">Vs post typique</th><th scope="col">Impressions d'un post typique</th>` +
+      `<th scope="col">Engagement hors clics</th><th scope="col">Années</th><th scope="col">Meilleur post</th></tr></thead><tbody>${rows}</tbody></table>`;
+  }
+
+  geoCrossTable('geo-cross', posts.filter(d => d.humain), d => d.humain, HUMAIN_ORDER, 'Personnes visibles');
+  geoCrossTable('geo-themes', posts, d => d.theme, [], 'Thème');
+  renderTakeaways('geo', takeawaysGeo(posts, data));
+}
+
+function takeawaysGeo(posts, data) {
+  if (!posts.length) return [];
+  const out = [];
+  const group = pred => { const l = posts.filter(pred); return l.length >= MIN_GROUP_POSTS ? geoStats(l) : null; };
+
+  const abroadShare = posts.filter(d => d.zone === 'Étranger').length / posts.length * 100;
+  out.push(`${strong(fmtDec(abroadShare, 0) + ' %')} des posts de la sélection parlent seulement de l'étranger.`);
+
+  const home = group(d => d.zone === 'Suisse'), abroad = group(d => d.zone === 'Étranger');
+  if (home && abroad) {
+    const close = Math.abs(home.ratio - abroad.ratio) < 0.15;
+    out.push(close
+      ? `Les posts qui parlent de la Suisse et ceux qui parlent seulement de l'étranger font à peu près pareil ` +
+        `(${strong('×' + fmtDec(home.ratio))} contre ${strong('×' + fmtDec(abroad.ratio))} un post typique de leur année).`
+      : `Un post qui parle de la Suisse fait ${strong('×' + fmtDec(home.ratio))} un post typique de son année, ` +
+        `contre ${strong('×' + fmtDec(abroad.ratio))} pour un post qui parle seulement de l'étranger.`);
+  }
+
+  const solid = [...new Set(posts.flatMap(d => d.pays))]
+    .filter(c => normalizeKey(c) !== HOME_COUNTRY)
+    .map(c => ({ c, ...geoStats(posts.filter(d => d.pays.includes(c))) }))
+    .filter(st => st.n >= MIN_RELIABLE_POSTS)
+    .sort((a, b) => b.ratio - a.ratio);
+  if (solid.length >= 2) {
+    const top = solid[0], low = solid[solid.length - 1];
+    out.push(`À l'étranger, ${strong(quoted(top.c))} marche le mieux (×${fmtDec(top.ratio)} sur ${postsLabel(top.n)}), ` +
+             `${quoted(low.c)} le moins bien (×${fmtDec(low.ratio)} sur ${postsLabel(low.n)}).`);
+  }
+
+  const withP = group(d => d.zone === 'Étranger' && d.humain && d.humain !== 'Aucun');
+  const noP   = group(d => d.zone === 'Étranger' && d.humain === 'Aucun');
+  if (withP && noP) {
+    const how = withP.ratio > noP.ratio * 1.1 ? 'aident' : withP.ratio < noP.ratio * 0.9 ? "n'aident pas" : 'changent peu';
+    out.push(`À l'étranger, les visages ${how} : ×${fmtDec(withP.ratio)} avec des personnes, contre ×${fmtDec(noP.ratio)} sans personne.`);
+  }
+  if (posts.length < data.length) {
+    out.push(`${postsLabel(data.length - posts.length)} de la sélection n'${data.length - posts.length > 1 ? 'ont' : 'a'} pas de pays renseigné et ne ${data.length - posts.length > 1 ? 'sont pas comptés' : 'est pas compté'} ici.`);
   }
   return out;
 }
