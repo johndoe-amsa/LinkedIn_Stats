@@ -24,7 +24,7 @@ const state = {
 
   /* Leaderboard table */
   searchQuery: '',
-  sortCol: 'engagement',
+  sortCol: 'ratio',
   sortDir: 'desc',
   page: 1,
   pageSize: 20,
@@ -38,6 +38,7 @@ const state = {
   /* Heatmap metric */
   heatmapMetric: 'engagement',
   heatmapJHMetric: 'impressions',
+  overviewAll: false,
 
   /* Comparaison tab: selected years */
   compareYears: [],
@@ -313,14 +314,11 @@ function parseRows(rows) {
       const interactions      = reactions + commentaires + republis;
       const totalInteractions = interactions + clics;
 
-      /* Taux d'engagement : celui de LinkedIn, lu tel quel dans le fichier
-         (clics, réactions, commentaires, republications et abonnés gagnés,
-         ÷ impressions). C'est lui qu'utilise tout le tableau de bord, pour que
-         les chiffres correspondent à l'interface LinkedIn et aux références du
-         secteur.
-         Engagement hors clics = (réactions + commentaires + republications)
-         ÷ impressions : complément affiché en référence, qui isole l'adhésion
-         (réagir, commenter, partager) de la simple curiosité (cliquer). */
+      /* Taux d'engagement : celui de LinkedIn, lu tel quel dans le fichier.
+         Il compte les clics, et chaque page tournée d'un carrousel en est un :
+         il gonfle les carrousels. Le tableau de bord utilise donc partout
+         l'engagement hors clics = (réactions + commentaires + republications)
+         ÷ impressions ; le taux LinkedIn ne sert que de repère affiché. */
       const tauxEngagementHorsClics = impressions > 0
         ? (interactions / impressions) * 100
         : 0;
@@ -450,6 +448,7 @@ function finalizeParsedData(data, subscriberData, filename) {
   state.yearMedians = {};
   Object.entries(groupBy(data.map(d => ({ y: d.date.getFullYear(), imp: d.impressions })), 'y'))
     .forEach(([y, list]) => { state.yearMedians[y] = median(list.map(l => l.imp)); });
+  data.forEach(d => { d.ratio = relToYear(d); });
   state.subscriberData = subscriberData || [];
   state.filename = filename;
   $('upload-screen').hidden = true;
@@ -606,6 +605,12 @@ function initDashboard() {
   });
 
   /* Heatmap Jour × Heure toggle */
+  $('overview-scope-btn')?.addEventListener('click', () => {
+    state.overviewAll = !state.overviewAll;
+    renderActiveTab();
+    if (window.lucide) lucide.createIcons();
+  });
+
   document.querySelectorAll('.heatmap-jh-toggle').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.heatmap-jh-toggle').forEach(b => b.classList.remove('is-active'));
@@ -766,12 +771,13 @@ function resetDashboard() {
   state.filters = { theme: '', media: '', humain: '', pays: '', dateFrom: null, dateTo: null };
   state.activeTab = 'bilan';
   state.searchQuery = '';
-  state.sortCol = 'engagement';
+  state.sortCol = 'ratio';
   state.sortDir = 'desc';
   state.page = 1;
   state.stackedMode = 'theme';
   state.heatmapMetric = 'engagement';
   state.heatmapJHMetric = 'impressions';
+  state.overviewAll = false;
   state.compareYears = [];
   state.compareThemes = [];
   state.themeMode  = 'overview';
@@ -810,6 +816,7 @@ const CONTENUS_TITLES = {
   analyse:  'Que donne un thème en détail ?',
   compare:  'Quel thème marche le mieux ?',
   geo:      'Où mes posts marchent-ils le mieux ?',
+  humains:  'Montrer des personnes, ça change quoi ?',
 };
 const HISTORIQUE_TITLES = {
   bilan:     "Que retenir de l'année ?",
@@ -1149,7 +1156,7 @@ function scaleYCategory(opts = {}) {
 
 /** Average engagement from rawData (account-level reference) */
 function accountAvgEngagement() {
-  return state.rawData.length > 0 ? avg(state.rawData, 'tauxEngagement') : 0;
+  return state.rawData.length > 0 ? avg(state.rawData, 'tauxEngagementHorsClics') : 0;
 }
 
 
@@ -1157,22 +1164,53 @@ function accountAvgEngagement() {
    TAB 1: LE BILAN
    ═══════════════════════════════════════════════════════════════ */
 
+/* Sans filtre de dates, la Vue d'ensemble montre les 12 derniers mois (jusqu'au
+   dernier post du fichier) : c'est la question « comment va mon compte ? ».
+   Tout l'historique mélangerait des années où le compte n'avait pas la même taille. */
+function overviewRange() {
+  const { dateFrom, dateTo } = state.filters;
+  if (dateFrom || dateTo || state.overviewAll || !state.rawData.length) return null;
+  const last = state.rawData.reduce((m, d) => d.date > m ? d.date : m, state.rawData[0].date);
+  const from = new Date(last.getFullYear(), last.getMonth() - 11, 1);
+  return { from, to: last };
+}
+
+function renderOverviewScope() {
+  const box = $('overview-scope');
+  if (!box) return null;
+  const { dateFrom, dateTo } = state.filters;
+  const range = overviewRange();
+  const monthYear = d => d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+  box.hidden = !!(dateFrom || dateTo);
+  if (range) {
+    $('overview-scope-text').innerHTML = `Période affichée : les <strong>12 derniers mois</strong>, de ${monthYear(range.from)} à ${monthYear(range.to)}. ` +
+      `Les dates de la barre latérale permettent de choisir une autre période.`;
+    $('overview-scope-btn').textContent = 'Voir tout l’historique';
+  } else {
+    $('overview-scope-text').innerHTML = `Période affichée : <strong>tout l'historique</strong>.`;
+    $('overview-scope-btn').textContent = 'Revenir aux 12 derniers mois';
+  }
+  return range;
+}
+
 function renderBilan(data) {
-  renderTakeaways('bilan', takeawaysBilan(data));
-  renderKPIs(data);
-  renderOverviewAudience(data);
-  renderTimelineChart(data);
-  renderPodium(data);
+  const range = renderOverviewScope();
+  const scoped = range ? data.filter(d => d.date >= range.from && d.date <= range.to) : data;
+  renderTakeaways('bilan', takeawaysBilan(scoped));
+  renderKPIs(scoped);
+  renderOverviewAudience(scoped, range);
+  renderTimelineChart(scoped);
+  renderPodium(scoped);
 }
 
 /* ── Rappel de l'audience ──
    Mêmes calculs que l'onglet Audience (croissance d'un mois typique, indice de
    visibilité du dernier mois), pour que les deux onglets affichent les mêmes
    chiffres. Masqué quand le fichier n'a pas de feuille Abonnés. */
-function renderOverviewAudience(postData) {
+function renderOverviewAudience(postData, range) {
   const box = $('overview-audience');
   if (!box) return;
-  const sub = filteredSubscriberData();
+  const sub = filteredSubscriberData().filter(d => !range || (d.date >= range.from && d.date <= range.to));
   box.hidden = sub.length === 0;
   if (sub.length === 0) return;
 
@@ -1203,7 +1241,7 @@ function renderCalendrier(data) {
 }
 
 /* ── Jour de la semaine et créneau horaire ──
-   Impressions d'un post typique (barres) et engagement moyen (courbe) par
+   Score × du post typique (barres, vs post typique de son année) et engagement hors clics moyen (courbe) par
    groupe. Sous chaque nom : le nombre de posts, et « peu fiable » sous
    MIN_GROUP_POSTS posts (le mot accompagne la couleur atténuée). */
 const TIME_SLOTS = [
@@ -1233,8 +1271,8 @@ function renderGroupPerfChart(canvasId, groups) {
     ...g,
     n:    g.posts.length,
     thin: g.posts.length > 0 && g.posts.length < MIN_GROUP_POSTS,
-    imp:  g.posts.length ? typicalImp(g.posts) : null,
-    eng:  g.posts.length ? avg(g.posts, 'tauxEngagement') : null,
+    imp:  g.posts.length ? +typicalRatio(g.posts).toFixed(2) : null,
+    eng:  g.posts.length ? avg(g.posts, 'tauxEngagementHorsClics') : null,
   }));
   const sub = r => r.n === 0 ? 'aucun post' : `${postsLabel(r.n)}${r.thin ? ' · peu fiable' : ''}`;
   /* Étiquettes adaptées à la largeur : sur mobile, nom court et nombre seul.
@@ -1253,7 +1291,7 @@ function renderGroupPerfChart(canvasId, groups) {
       labels: tickLabels(canvas.parentElement.clientWidth),
       datasets: [
         {
-          label: 'Impressions (post typique)',
+          label: 'Vs post typique (×)',
           type: 'bar',
           data: rows.map(r => r.imp),
           backgroundColor: rows.map(r => r.thin ? hexToRgba(d1, 0.35) : d1),
@@ -1263,7 +1301,7 @@ function renderGroupPerfChart(canvasId, groups) {
           order: 2,
         },
         {
-          label: 'Engagement moyen (%)',
+          label: 'Engagement hors clics (%)',
           type: 'line',
           data: rows.map(r => r.eng),
           borderColor: d2,
@@ -1293,15 +1331,15 @@ function renderGroupPerfChart(canvasId, groups) {
             label: ctx => {
               if (ctx.raw === null) return null;
               return ctx.dataset.yAxisID === 'y'
-                ? ` Post typique : ${fmt(ctx.raw)} impressions`
-                : ` Engagement moyen : ${fmtPct(ctx.raw)}`;
+                ? ` Vs post typique de l'année : ${fmtX(ctx.raw)}`
+                : ` Engagement hors clics : ${fmtPct(ctx.raw)}`;
             },
           },
         },
       },
       scales: {
         x:  scaleX({ ticks: { maxRotation: 0, autoSkip: false } }),
-        y:  { ...scaleY({ beginAtZero: true, ticks: { callback: v => fmtK(v) } }), position: 'left' },
+        y:  { ...scaleY({ beginAtZero: true, ticks: { callback: v => fmtX(v) } }), position: 'left' },
         y1: {
           position: 'right',
           beginAtZero: true,
@@ -1450,9 +1488,9 @@ function renderKPIs(data) {
   const medianImpressions = median(data.map(d => d.impressions));
   const avgClics = avg(data, 'tauxClics');
   const medianClics = median(data.map(d => d.tauxClics));
-  /* L'engagement hors clics est affiché en complément dans la carte */
-  const avgEngagement    = avg(data, 'tauxEngagement');
-  const medianEngagement = median(data.map(d => d.tauxEngagement));
+  /* Engagement hors clics : réactions, commentaires et republications ÷ impressions */
+  const avgEngagement    = avg(data, 'tauxEngagementHorsClics');
+  const medianEngagement = median(data.map(d => d.tauxEngagementHorsClics));
   const avgEngagementHorsClics = avg(data, 'tauxEngagementHorsClics');
   const totalInteractions = data.reduce((acc, d) => acc + d.totalInteractions, 0);
 
@@ -1466,13 +1504,14 @@ function renderKPIs(data) {
   const all = state.rawData;
   setNormBadge('kpi-impressions-norm', medianImpressions, median(all.map(d => d.impressions)), { what: 'post typique' });
   setNormBadge('kpi-clics-norm', avgClics, avg(all, 'tauxClics'));
-  setNormBadge('kpi-engagement-norm', avgEngagement, avg(all, 'tauxEngagement'));
+  setNormBadge('kpi-engagement-norm', avgEngagement, avg(all, 'tauxEngagementHorsClics'));
   setNormBadge('kpi-interactions-norm', count ? totalInteractions / count : 0,
     all.length ? sum(all, 'totalInteractions') / all.length : 0, { what: 'par post' });
   $('kpi-impressions-median').textContent = fmt(medianImpressions);
   $('kpi-clics-median').textContent = fmtPct(medianClics);
   $('kpi-engagement-median').textContent = fmtPct(medianEngagement);
-  $('kpi-engagement-horsclics').textContent = fmtPct(avgEngagementHorsClics);
+  /* Repère : le taux de LinkedIn (clics compris), affiché en complément */
+  $('kpi-engagement-horsclics').textContent = fmtPct(avg(data, 'tauxEngagement'));
 
   /* Trend arrows: compare first half vs second half */
   if (data.length >= 4) {
@@ -1488,8 +1527,8 @@ function renderKPIs(data) {
       avg(firstHalf, 'tauxClics'),
       avg(secondHalf, 'tauxClics'));
     renderTrend('kpi-engagement-trend',
-      avg(firstHalf, 'tauxEngagement'),
-      avg(secondHalf, 'tauxEngagement'));
+      avg(firstHalf, 'tauxEngagementHorsClics'),
+      avg(secondHalf, 'tauxEngagementHorsClics'));
     renderTrend('kpi-interactions-trend',
       firstHalf.reduce((a, d) => a + d.totalInteractions, 0) / firstHalf.length,
       secondHalf.reduce((a, d) => a + d.totalInteractions, 0) / secondHalf.length);
@@ -1585,7 +1624,7 @@ function renderTimelineChart(data) {
     const key = `${d.date.getFullYear()}-${String(d.date.getMonth() + 1).padStart(2, '0')}`;
     if (!byMonth[key]) byMonth[key] = { impressions: 0, engagements: [], count: 0 };
     byMonth[key].impressions += d.impressions;
-    byMonth[key].engagements.push(d.tauxEngagement);
+    byMonth[key].engagements.push(d.tauxEngagementHorsClics);
     byMonth[key].count++;
   });
 
@@ -1633,7 +1672,7 @@ function renderTimelineChart(data) {
           order: 2,
         },
         {
-          label: 'Engagement (%)',
+          label: 'Engagement hors clics (%)',
           type: 'line',
           data: engagementValues,
           borderColor: d2,
@@ -1705,7 +1744,7 @@ function renderTimelineChart(data) {
 /* ── Podium Express ── */
 function renderPodium(data) {
   const top3 = [...data]
-    .sort((a, b) => b.impressions - a.impressions)
+    .sort((a, b) => (b.ratio || 0) - (a.ratio || 0) || b.impressions - a.impressions)
     .slice(0, 3);
 
   const container = $('podium-cards');
@@ -1738,12 +1777,16 @@ function renderPodium(data) {
       </div>
       <div class="podium-card__stats">
         <div class="podium-card__stat">
+          <span class="podium-card__stat-value">${fmtX(post.ratio || 0)}</span>
+          <span class="podium-card__stat-label">Vs typique</span>
+        </div>
+        <div class="podium-card__stat">
           <span class="podium-card__stat-value">${fmt(post.impressions)}</span>
           <span class="podium-card__stat-label">Impressions</span>
         </div>
         <div class="podium-card__stat">
-          <span class="podium-card__stat-value">${fmtPct(post.tauxEngagement)}</span>
-          <span class="podium-card__stat-label">Engagement</span>
+          <span class="podium-card__stat-value">${fmtPct(post.tauxEngagementHorsClics)}</span>
+          <span class="podium-card__stat-label">Hors clics</span>
         </div>
         <div class="podium-card__stat">
           <span class="podium-card__stat-value">${fmt(post.clics)}</span>
@@ -1800,7 +1843,7 @@ function renderTypeCompare(data) {
       count:      group.length,
       share:      (group.length / typed.length) * 100,
       medImp:     median(group.map(d => d.impressions)),
-      medEng:  median(group.map(d => d.tauxEngagement)),
+      medEng:  median(group.map(d => d.tauxEngagementHorsClics)),
       reactPerK:  groupImpressions > 0 ? (sum(group, 'reactions') / groupImpressions) * 1000 : 0,
       comsPerPost: avg(group, 'commentaires'),
       thin:       group.length < MIN_TYPE_SAMPLES,
@@ -1898,8 +1941,8 @@ function renderHeatmap(data) {
       const matches = data.filter(d => d.theme === theme && d.media === media);
       if (matches.length > 0) {
         const val = metric === 'engagement'
-          ? avg(matches, 'tauxEngagement')
-          : median(matches.map(d => d.impressions));
+          ? avg(matches, 'tauxEngagementHorsClics')
+          : typicalRatio(matches);
         matrix[theme][media] = { value: val, count: matches.length };
         if (val < globalMin) globalMin = val;
         if (val > globalMax) globalMax = val;
@@ -1930,7 +1973,7 @@ function renderHeatmap(data) {
         const bgCol = cssVar('--color-bg');
         const textColor  = isDark ? bgCol : cssVar('--color-text');
         const countColor = isDark ? hexToRgba(bgCol, 0.75) : cssVar('--color-text-muted');
-        const displayVal = metric === 'engagement' ? fmtPct(cell.value) : fmt(Math.round(cell.value));
+        const displayVal = metric === 'engagement' ? fmtPct(cell.value) : fmtX(cell.value);
         const thin = cell.count < MIN_RELIABLE_POSTS;
         if (thin) hasThin = true;
         html += `<td class="heatmap-cell--value${thin ? ' heatmap-cell--thin' : ''}" style="background:${bg};color:${textColor}"${thin ? ` title="Moins de ${MIN_RELIABLE_POSTS} posts : résultat peu fiable"` : ''}>${displayVal}<span class="heatmap-count" style="color:${countColor}">${cell.count} post${cell.count > 1 ? 's' : ''}</span></td>`;
@@ -1955,7 +1998,7 @@ function renderEffortVsReward(data) {
     .map(([theme, rows]) => ({
       theme,
       volume: rows.length,
-      engagement: avg(rows, 'tauxEngagement'),
+      engagement: avg(rows, 'tauxEngagementHorsClics'),
     }))
     .sort((a, b) => b.engagement - a.engagement);
 
@@ -1985,7 +2028,7 @@ function renderEffortVsReward(data) {
           order: 2,
         },
         {
-          label: 'Engagement moyen (%)',
+          label: 'Engagement hors clics (%)',
           data: engagements,
           backgroundColor: d2,
           borderRadius: 4,
@@ -2343,8 +2386,8 @@ function renderLeaderboardTable() {
   data = sortData(data, state.sortCol, state.sortDir);
 
   /* Compute percentile thresholds */
-  const engValues   = data.map(d => d.tauxEngagement).sort((a, b) => a - b);
-  const engHcValues = data.map(d => d.tauxEngagementHorsClics).sort((a, b) => a - b);
+  const engValues   = data.map(d => d.tauxEngagementHorsClics).sort((a, b) => a - b);
+  const ratioValues = data.map(d => d.ratio || 0).sort((a, b) => a - b);
   const imprValues  = data.map(d => d.impressions).sort((a, b) => a - b);
   const reactValues = data.map(d => d.reactions).sort((a, b) => a - b);
   const commValues  = data.map(d => d.commentaires).sort((a, b) => a - b);
@@ -2356,7 +2399,7 @@ function renderLeaderboardTable() {
   const p90 = (arr) => arr.length >= 10 ? arr[Math.floor(arr.length * 0.9)] : Infinity;
 
   const engP10 = p10(engValues),       engP90 = p90(engValues);
-  const engHcP10 = p10(engHcValues),   engHcP90 = p90(engHcValues);
+  const ratioP10 = p10(ratioValues),   ratioP90 = p90(ratioValues);
   const imprP10 = p10(imprValues),     imprP90 = p90(imprValues);
   const reactP10 = p10(reactValues),   reactP90 = p90(reactValues);
   const commP10 = p10(commValues),     commP90 = p90(commValues);
@@ -2414,17 +2457,17 @@ function renderLeaderboardTable() {
       </td>
       <td>${row.theme !== '—' ? `<span class="badge badge--neutral">${escHtml(row.theme)}</span>` : '<span style="color:var(--color-text-subtle)">—</span>'}</td>
       <td class="text-right ${cellClass(row.impressions, imprP10, imprP90)}">${fmt(row.impressions)}</td>
+      <td class="text-right ${cellClass(row.ratio || 0, ratioP10, ratioP90)}"><strong>${fmtX(row.ratio || 0)}</strong></td>
       <td class="text-right ${cellClass(row.reactions, reactP10, reactP90)}">${fmt(row.reactions)}</td>
       <td class="text-right ${cellClass(row.commentaires, commP10, commP90)}">${fmt(row.commentaires)}</td>
       <td class="text-right ${cellClass(row.republis, repP10, repP90)}">${fmt(row.republis)}</td>
       <td class="text-right ${cellClass(row.clics, clicsRawP10, clicsRawP90)}">${fmt(row.clics)}</td>
       <td class="text-right ${cellClass(row.tauxClics, clicsP10, clicsP90)}">${fmtPct(row.tauxClics)}</td>
-      <td class="text-right ${cellClass(row.tauxEngagement, engP10, engP90)}">
-        <span class="engagement-pill ${engagementClass(row.tauxEngagement)}">
-          ${fmtPct(row.tauxEngagement)}
+      <td class="text-right ${cellClass(row.tauxEngagementHorsClics, engP10, engP90)}">
+        <span class="engagement-pill ${engagementClass(row.tauxEngagementHorsClics)}">
+          ${fmtPct(row.tauxEngagementHorsClics)}
         </span>
       </td>
-      <td class="text-right ${cellClass(row.tauxEngagementHorsClics, engHcP10, engHcP90)}">${fmtPct(row.tauxEngagementHorsClics)}</td>
       <td>${row.media !== '—' ? `<span class="badge badge--neutral">${escHtml(row.media)}</span>` : '<span style="color:var(--color-text-subtle)">—</span>'}</td>
     </tr>
   `).join('');
@@ -2444,7 +2487,7 @@ let engagementBandsCache = { source: null, p25: 0, p75: 0 };
 
 function engagementBands() {
   if (engagementBandsCache.source !== state.rawData) {
-    const rates = state.rawData.map(d => d.tauxEngagement).sort((a, b) => a - b);
+    const rates = state.rawData.map(d => d.tauxEngagementHorsClics).sort((a, b) => a - b);
     const at = q => rates.length ? rates[Math.min(rates.length - 1, Math.floor(rates.length * q))] : 0;
     engagementBandsCache = { source: state.rawData, p25: at(0.25), p75: at(0.75) };
   }
@@ -2481,8 +2524,8 @@ function sortData(data, col, dir) {
       case 'republis':      return mult * (a.republis - b.republis);
       case 'clics':         return mult * (a.clics - b.clics);
       case 'tauxClics':     return mult * (a.tauxClics - b.tauxClics);
-      case 'engagementHorsClics': return mult * (a.tauxEngagementHorsClics - b.tauxEngagementHorsClics);
-      case 'engagement':   return mult * (a.tauxEngagement - b.tauxEngagement);
+      case 'ratio':        return mult * ((a.ratio || 0) - (b.ratio || 0));
+      case 'engagement':   return mult * (a.tauxEngagementHorsClics - b.tauxEngagementHorsClics);
       default:             return 0;
     }
   });
@@ -2807,7 +2850,7 @@ function renderYearlyEngClicksChart(data) {
     if (!d.date) return;
     const y = d.date.getFullYear();
     if (!byYear[y]) byYear[y] = { eng: [], clics: [] };
-    if (d.tauxEngagement != null) byYear[y].eng.push(d.tauxEngagement);
+    if (d.tauxEngagementHorsClics != null) byYear[y].eng.push(d.tauxEngagementHorsClics);
     if (d.tauxClics     != null) byYear[y].clics.push(d.tauxClics);
   });
 
@@ -2830,7 +2873,7 @@ function renderYearlyEngClicksChart(data) {
       labels: years.map(String),
       datasets: [
         {
-          label: "Taux d'engagement",
+          label: 'Engagement hors clics',
           data: avgEng,
           backgroundColor: d1,
           borderRadius: 4,
@@ -2889,7 +2932,7 @@ function renderHeatmapJourHeure(data) {
   }
 
   const metric = state.heatmapJHMetric || 'impressions';
-  const metricKey = metric === 'engagement' ? 'tauxEngagement' : 'impressions';
+  const metricKey = metric === 'engagement' ? 'tauxEngagementHorsClics' : 'impressions';
 
   const matrix = {};
   let globalMin = Infinity, globalMax = -Infinity;
@@ -2900,7 +2943,7 @@ function renderHeatmapJourHeure(data) {
       const matches = withHeure.filter(d => d.date.getDay() === dayIdx && d.heure === h);
       if (matches.length > 0) {
         const val = metricKey === 'impressions'
-          ? median(matches.map(d => d.impressions))
+          ? typicalRatio(matches)
           : avg(matches, metricKey);
         matrix[dayIdx][h] = { value: val, count: matches.length };
         if (val < globalMin) globalMin = val;
@@ -2932,7 +2975,7 @@ function renderHeatmapJourHeure(data) {
         const bgCol = cssVar('--color-bg');
         const textColor  = isDark ? bgCol : cssVar('--color-text');
         const countColor = isDark ? hexToRgba(bgCol, 0.75) : cssVar('--color-text-muted');
-        const displayVal = metric === 'engagement' ? fmtPct(cell.value) : fmtK(cell.value);
+        const displayVal = metric === 'engagement' ? fmtPct(cell.value) : fmtX(cell.value);
         const thin = cell.count < MIN_RELIABLE_POSTS;
         if (thin) hasThin = true;
         html += `<td class="heatmap-jh-cell--value${thin ? ' heatmap-cell--thin' : ''}" style="background:${bg};color:${textColor}" title="${postsLabel(cell.count)}${thin ? ' : résultat peu fiable' : ''}">`;
@@ -3014,8 +3057,8 @@ function renderCompareKPIs(yearDataMap, years, yearColorMap) {
           <p class="compare-kpi-item__value">${fmtK(sum(d, 'impressions'))}</p>
         </div>
         <div class="compare-kpi-item">
-          <p class="compare-kpi-item__label">Engagement moyen</p>
-          <p class="compare-kpi-item__value">${fmtPct(avg(d, 'tauxEngagement'))}</p>
+          <p class="compare-kpi-item__label">Engagement hors clics</p>
+          <p class="compare-kpi-item__value">${fmtPct(avg(d, 'tauxEngagementHorsClics'))}</p>
         </div>
         <div class="compare-kpi-item">
           <p class="compare-kpi-item__label">Taux de clics moyen</p>
@@ -3111,7 +3154,7 @@ function renderCompareRadarChart(yearDataMap, years, yearColorMap) {
   destroyChart('chart-compare-radar');
 
   const radarMetrics = [
-    { label: 'Engagement',        getValue: (y) => avg(yearDataMap[y], 'tauxEngagement'),                                                    fmt: fmtPct },
+    { label: 'Hors clics',        getValue: (y) => avg(yearDataMap[y], 'tauxEngagementHorsClics'),                                                    fmt: fmtPct },
     { label: 'Taux de clics',     getValue: (y) => avg(yearDataMap[y], 'tauxClics'),                                                         fmt: fmtPct },
     { label: 'Impressions (post typique)', getValue: (y) => median(yearDataMap[y].map(d => d.impressions)), fmt: fmtK },
     { label: 'Interactions par post', getValue: (y) => avg(yearDataMap[y], 'interactions'),                                                      fmt: (v) => fmtDec(v) },
@@ -3182,7 +3225,7 @@ function renderCompareTrendChart(yearDataMap, years, yearColorMap) {
     const color = yearColorMap[y];
     const byMonth = Array.from({ length: 12 }, (_, m) => {
       const rows = d.filter(r => r.date && r.date.getMonth() === m);
-      return rows.length > 0 ? avg(rows, 'tauxEngagement') : null;
+      return rows.length > 0 ? avg(rows, 'tauxEngagementHorsClics') : null;
     });
     const counts = Array.from({ length: 12 }, (_, m) => d.filter(r => r.date && r.date.getMonth() === m).length);
     return {
@@ -3417,8 +3460,8 @@ function renderCTKPIs(themeDataMap, themes, themeColorMap) {
           <p class="compare-kpi-item__value">${fmtK(sum(d, 'impressions'))}</p>
         </div>
         <div class="compare-kpi-item">
-          <p class="compare-kpi-item__label">Engagement moyen</p>
-          <p class="compare-kpi-item__value">${fmtPct(avg(d, 'tauxEngagement'))}</p>
+          <p class="compare-kpi-item__label">Engagement hors clics</p>
+          <p class="compare-kpi-item__value">${fmtPct(avg(d, 'tauxEngagementHorsClics'))}</p>
         </div>
         <div class="compare-kpi-item">
           <p class="compare-kpi-item__label">Taux de clics moyen</p>
@@ -3549,7 +3592,7 @@ function renderCTPerfChart(themeDataMap, themes, themeColorMap) {
   destroyChart('chart-ct-perf');
 
   const radarMetrics = [
-    { label: 'Engagement',       getValue: (t) => avg(themeDataMap[t], 'tauxEngagement'),                                                   fmt: fmtPct },
+    { label: 'Hors clics',       getValue: (t) => avg(themeDataMap[t], 'tauxEngagementHorsClics'),                                                   fmt: fmtPct },
     { label: 'Taux de clics',    getValue: (t) => avg(themeDataMap[t], 'tauxClics'),                                                        fmt: fmtPct },
     { label: 'Impressions (post typique)', getValue: (t) => median(themeDataMap[t].map(d => d.impressions)), fmt: fmtK },
     { label: 'Interactions par post',getValue: (t) => avg(themeDataMap[t], 'interactions'),                                                     fmt: (v) => fmtDec(v) },
@@ -3620,7 +3663,7 @@ function renderCTTrendChart(themeDataMap, themes, themeColorMap) {
     const color = themeColorMap[t];
     const byMonth = Array.from({ length: 12 }, (_, m) => {
       const rows = d.filter(r => r.date && r.date.getMonth() === m);
-      return rows.length > 0 ? avg(rows, 'tauxEngagement') : null;
+      return rows.length > 0 ? avg(rows, 'tauxEngagementHorsClics') : null;
     });
     const counts = Array.from({ length: 12 }, (_, m) => d.filter(r => r.date && r.date.getMonth() === m).length);
     return {
@@ -3680,7 +3723,7 @@ function renderCTDelta(themeDataMap, themeA, themeB, themeColorMap) {
     { label: 'Publications',        valA: dA.length,                                          valB: dB.length,                                          fmtFn: fmt    },
     { label: 'Impressions totales', valA: sum(dA, 'impressions'),                              valB: sum(dB, 'impressions'),                              fmtFn: fmtK   },
     { label: 'Impressions (post typique)', valA: median(dA.map(d => d.impressions)), valB: median(dB.map(d => d.impressions)), fmtFn: fmtK },
-    { label: 'Engagement moyen',    valA: avg(dA, 'tauxEngagement'),                           valB: avg(dB, 'tauxEngagement'),                           fmtFn: fmtPct },
+    { label: 'Engagement hors clics', valA: avg(dA, 'tauxEngagementHorsClics'),                           valB: avg(dB, 'tauxEngagementHorsClics'),                           fmtFn: fmtPct },
     { label: 'Taux de clics moyen', valA: avg(dA, 'tauxClics'),                                valB: avg(dB, 'tauxClics'),                                fmtFn: fmtPct },
     { label: 'Actions totales',     valA: sum(dA, 'totalInteractions'),                        valB: sum(dB, 'totalInteractions'),                        fmtFn: fmt    },
   ];
@@ -3749,16 +3792,19 @@ function renderCTDelta(themeDataMap, themeA, themeB, themeColorMap) {
  */
 function renderThemePanel(data) {
   $('ct-geo-btn').hidden = !state.hasPays;
+  $('ct-humains-btn').hidden = !state.hasHumain;
   if (state.themeMode === 'geo' && !state.hasPays) state.themeMode = 'overview';
+  if (state.themeMode === 'humains' && !state.hasHumain) state.themeMode = 'overview';
   renderTSModeToggle();
 
-  const sections = { overview: $('ct-overview'), analyse: $('ct-analyse'), compare: $('ct-compare'), geo: $('ct-geo') };
+  const sections = { overview: $('ct-overview'), analyse: $('ct-analyse'), compare: $('ct-compare'), geo: $('ct-geo'), humains: $('ct-humains') };
   Object.entries(sections).forEach(([mode, el]) => { if (el) el.hidden = mode !== state.themeMode; });
   $('tab-section-title').textContent = CONTENUS_TITLES[state.themeMode];
 
   if (state.themeMode === 'overview')     { renderTakeaways('contenus', takeawaysContenus(data)); renderMatrice(data); }
   else if (state.themeMode === 'analyse') renderThemeStats(data);
   else if (state.themeMode === 'geo')     renderGeo(data);
+  else if (state.themeMode === 'humains') renderHumains(data);
   else                                    renderCompareThemes(data);
 
   if (window.lucide) lucide.createIcons({ attrs: { 'stroke-width': '2' } });
@@ -3828,11 +3874,11 @@ function renderTSKPIs(posts, allData) {
   if (!container) return;
 
   const globalTypImp = median(allData.map(d => d.impressions));
-  const globalAvgEng = avg(allData, 'tauxEngagement');
+  const globalAvgEng = avg(allData, 'tauxEngagementHorsClics');
   const globalAvgClic= avg(allData, 'tauxClics');
 
   const typImp    = median(posts.map(d => d.impressions));
-  const avgEng    = avg(posts, 'tauxEngagement');
+  const avgEng    = avg(posts, 'tauxEngagementHorsClics');
   const avgClic   = avg(posts, 'tauxClics');
 
   function deltaBadge(val, ref, unit = '') {
@@ -3863,7 +3909,7 @@ function renderTSKPIs(posts, allData) {
     </div>
     <div class="kpi-card">
       <div class="kpi-card__header">
-        <p class="kpi-card__label">Engagement moyen</p>
+        <p class="kpi-card__label">Engagement hors clics</p>
         <div class="kpi-card__icon"><i data-lucide="trending-up" aria-hidden="true"></i></div>
       </div>
       <p class="kpi-card__value">${fmtPct(avgEng)}</p>
@@ -3890,16 +3936,16 @@ function renderTSScatterChart(posts) {
 
   const scatterData = posts.map(p => ({
     x: p.impressions || 0,
-    y: p.tauxEngagement || 0,
+    y: p.tauxEngagementHorsClics || 0,
     pub: p.publication || '',
     dateStr: p.date ? p.date.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—',
   }));
 
   const medImp = median(posts.map(p => p.impressions || 0));
-  const medEng = median(posts.map(p => p.tauxEngagement || 0));
+  const medEng = median(posts.map(p => p.tauxEngagementHorsClics || 0));
 
   const maxImp = Math.max(...posts.map(p => p.impressions || 0)) * 1.05;
-  const maxEng = Math.max(...posts.map(p => p.tauxEngagement || 0)) * 1.1;
+  const maxEng = Math.max(...posts.map(p => p.tauxEngagementHorsClics || 0)) * 1.1;
 
   const ctx = canvas.getContext('2d');
   state.charts['chart-ts-scatter'] = new Chart(ctx, {
@@ -4106,7 +4152,7 @@ function renderTSHourChart(posts) {
   withHour.forEach(p => {
     const h = p.heure;
     if (!byHour[h]) byHour[h] = [];
-    byHour[h].push(p.tauxEngagement || 0);
+    byHour[h].push(p.tauxEngagementHorsClics || 0);
   });
 
   const hours  = Object.keys(byHour).map(Number).sort((a, b) => a - b);
@@ -4124,7 +4170,7 @@ function renderTSHourChart(posts) {
     data: {
       labels,
       datasets: [{
-        label: 'Engagement moyen',
+        label: 'Engagement hors clics',
         data: values,
         backgroundColor: bgColors,
         borderRadius: 4,
@@ -4140,7 +4186,7 @@ function renderTSHourChart(posts) {
           ...tooltipBase(),
           callbacks: {
             title: (items) => `${labels[items[0].dataIndex]} — ${byHour[hours[items[0].dataIndex]].length} post(s)`,
-            label: (item)  => ` Engagement moyen : ${fmtPct(item.parsed.y)}`,
+            label: (item)  => ` Engagement hors clics : ${fmtPct(item.parsed.y)}`,
           },
         },
       },
@@ -4162,7 +4208,7 @@ function renderTSTrendChart(posts) {
 
   const byMonth = Array.from({ length: 12 }, (_, m) => {
     const rows = posts.filter(r => r.date && r.date.getMonth() === m);
-    return rows.length > 0 ? avg(rows, 'tauxEngagement') : null;
+    return rows.length > 0 ? avg(rows, 'tauxEngagementHorsClics') : null;
   });
   const monthCounts = Array.from({ length: 12 }, (_, m) => posts.filter(r => r.date && r.date.getMonth() === m).length);
 
@@ -4172,7 +4218,7 @@ function renderTSTrendChart(posts) {
     data: {
       labels: MONTH_LABELS,
       datasets: [{
-        label: 'Engagement moyen',
+        label: 'Engagement hors clics',
         data: byMonth,
         borderColor: color,
         backgroundColor: 'transparent',
@@ -4234,7 +4280,7 @@ function renderTSMediaChart(posts) {
   });
   const avgEngs = mediaTypes.map(m => {
     const group = validPosts.filter(p => p.media === m);
-    return avg(group, 'tauxEngagement');
+    return avg(group, 'tauxEngagementHorsClics');
   });
 
   const ctx = canvas.getContext('2d');
@@ -4251,7 +4297,7 @@ function renderTSMediaChart(posts) {
           yAxisID: 'yImp',
         },
         {
-          label: 'Engagement moyen (%)',
+          label: 'Engagement hors clics (%)',
           data: avgEngs,
           backgroundColor: hexToRgba(colors[1], 0.85),
           borderRadius: 4,
@@ -4293,7 +4339,7 @@ function renderTSMediaChart(posts) {
 /* ── Leaderboard table for Theme Analysis ────────────────── */
 const tsLeaderState = {
   searchQuery: '',
-  sortCol: 'engagement',
+  sortCol: 'ratio',
   sortDir: 'desc',
   page: 1,
   pageSize: 20,
@@ -4383,10 +4429,12 @@ function renderTopFlopBlock(cfg) {
     let composite  = null;
 
     if (peers.length >= MIN_FORMAT_SAMPLES) {
-      const baseRate  = looMedian(p, peers, 'tauxEngagement');
-      const baseReach = looMedian(p, peers, 'impressions');
-      if (baseRate  && baseRate  > 0) rateRatio  = p.tauxEngagement / baseRate;
-      if (baseReach && baseReach > 0) reachRatio = p.impressions    / baseReach;
+      const baseRate  = looMedian(p, peers, 'tauxEngagementHorsClics');
+      /* Portée : score × de l'année plutôt qu'impressions brutes, pour ne pas
+         désavantager les posts d'années où le compte était plus petit. */
+      const baseReach = looMedian(p, peers, 'ratio');
+      if (baseRate  && baseRate  > 0) rateRatio  = p.tauxEngagementHorsClics / baseRate;
+      if (baseReach && baseReach > 0) reachRatio = (p.ratio || 0) / baseReach;
       if (rateRatio !== null && reachRatio !== null && rateRatio > 0 && reachRatio > 0) {
         composite = Math.sqrt(rateRatio * reachRatio);
       }
@@ -4399,7 +4447,7 @@ function renderTopFlopBlock(cfg) {
     let _score;
     if (mode === 'global')          _score = composite !== null ? composite  : -Infinity;
     else if (mode === 'normalized') _score = rateRatio !== null ? rateRatio  : -Infinity;
-    else                            _score = p.tauxEngagement;
+    else                            _score = p.tauxEngagementHorsClics;
 
     return { ...p, _ratio: rateRatio, _reachRatio: reachRatio, _composite: composite, _lowReach: lowReach, _score };
   });
@@ -4416,7 +4464,7 @@ function renderTopFlopBlock(cfg) {
       <div class="empty-state" style="grid-column:1/-1">
         <i data-lucide="${cfg.emptyIcon || 'bar-chart-2'}" aria-hidden="true"></i>
         <p class="empty-state__title">Pas assez de posts par format</p>
-        <p class="empty-state__desc">Pour comparer un post à son format, il faut au moins ${MIN_FORMAT_SAMPLES} posts du même format (image, vidéo…) sur la période. Choisis « Taux d'engagement seul » ou élargis la période.</p>
+        <p class="empty-state__desc">Pour comparer un post à son format, il faut au moins ${MIN_FORMAT_SAMPLES} posts du même format (image, vidéo…) sur la période. Choisis « Engagement seul » ou élargis la période.</p>
       </div>`;
     if (window.lucide) lucide.createIcons({ attrs: { 'stroke-width': '2' } });
     syncTopFlopToggle(cfg);
@@ -4461,7 +4509,7 @@ function renderTopFlopBlock(cfg) {
         } else if (mode === 'normalized') {
           scoreCell = `<span class="engagement-pill ${scoreRatioPillClass(row._ratio)}">${fmtScoreRatio(row._ratio)}</span>`;
         } else {
-          scoreCell = `<span class="engagement-pill ${engagementClass(row.tauxEngagement)}">${fmtPct(row.tauxEngagement)}</span>`;
+          scoreCell = `<span class="engagement-pill ${engagementClass(row.tauxEngagementHorsClics)}">${fmtPct(row.tauxEngagementHorsClics)}</span>`;
         }
         const lowReachIcon = row._lowReach
           ? `<i data-lucide="eye-off" class="tf-low-reach-icon" aria-hidden="true" title="Moins vu que d'habitude — impressions sous celles d'un post typique du même format"></i>`
@@ -4625,8 +4673,8 @@ function showRowTooltip(rowEl, post, mode) {
         <span class="tf-tooltip__stat-value">${fmt(post.impressions)}</span>
       </div>
       <div class="tf-tooltip__stat">
-        <span class="tf-tooltip__stat-label">Engagement</span>
-        <span class="tf-tooltip__stat-value">${fmtPct(post.tauxEngagement)}</span>
+        <span class="tf-tooltip__stat-label">Hors clics</span>
+        <span class="tf-tooltip__stat-value">${fmtPct(post.tauxEngagementHorsClics)}</span>
       </div>
       <div class="tf-tooltip__stat">
         <span class="tf-tooltip__stat-label">Réactions</span>
@@ -4718,7 +4766,7 @@ function renderTSTopFlop(posts) {
               <p class="chart-info-popover__title">Comment lire ce tableau</p>
               <div class="chart-info-popover__section">
                 <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                <p class="chart-info-popover__text">Chaque post de la période avec tous ses chiffres : impressions, réactions, commentaires, republications, clics, taux de clics et taux d'engagement.</p>
+                <p class="chart-info-popover__text">Chaque post de la période avec tous ses chiffres : impressions, réactions, commentaires, republications, clics, taux de clics et engagement hors clics.</p>
               </div>
               <div class="chart-info-popover__section">
                 <p class="chart-info-popover__section-label">Comment le lire</p>
@@ -4747,6 +4795,10 @@ function renderTSTopFlop(posts) {
               <th class="sortable text-right" data-col="impressions" tabindex="0" aria-sort="none">
                 Impressions <span class="sort-icon" aria-hidden="true">↕</span>
               </th>
+              <th class="sortable text-right" data-col="ratio" tabindex="0" aria-sort="none"
+                  title="Impressions du post ÷ impressions d'un post typique de son année. ×2 = vu deux fois plus qu'un post ordinaire de la même année.">
+                Vs typique <span class="sort-icon" aria-hidden="true">↕</span>
+              </th>
               <th class="sortable text-right" data-col="reactions" tabindex="0" aria-sort="none">
                 Réactions <span class="sort-icon" aria-hidden="true">↕</span>
               </th>
@@ -4763,12 +4815,8 @@ function renderTSTopFlop(posts) {
                 Taux de clics <span class="sort-icon" aria-hidden="true">↕</span>
               </th>
               <th class="sortable text-right" data-col="engagement" tabindex="0" aria-sort="none"
-                  title="Taux d'engagement LinkedIn : clics, réactions, commentaires, republications et abonnés gagnés ÷ impressions">
+                  title="Engagement hors clics : réactions, commentaires et republications ÷ impressions">
                 Engagement <span class="sort-icon" aria-hidden="true">↕</span>
-              </th>
-              <th class="sortable text-right" data-col="engagementHorsClics" tabindex="0" aria-sort="none"
-                  title="(Réactions + commentaires + republications) ÷ impressions — sans les clics">
-                Hors clics <span class="sort-icon" aria-hidden="true">↕</span>
               </th>
               <th>Média</th>
             </tr>
@@ -4854,8 +4902,8 @@ function renderTSTable(posts) {
 
   data = sortData(data, tsLeaderState.sortCol, tsLeaderState.sortDir);
 
-  const engValues      = data.map(d => d.tauxEngagement).sort((a, b) => a - b);
-  const engHcValues    = data.map(d => d.tauxEngagementHorsClics).sort((a, b) => a - b);
+  const engValues      = data.map(d => d.tauxEngagementHorsClics).sort((a, b) => a - b);
+  const ratioValues    = data.map(d => d.ratio || 0).sort((a, b) => a - b);
   const imprValues     = data.map(d => d.impressions).sort((a, b) => a - b);
   const reactValues    = data.map(d => d.reactions).sort((a, b) => a - b);
   const commValues     = data.map(d => d.commentaires).sort((a, b) => a - b);
@@ -4867,7 +4915,7 @@ function renderTSTable(posts) {
   const p90 = (arr) => arr.length >= 10 ? arr[Math.floor(arr.length * 0.9)] : Infinity;
 
   const engP10      = p10(engValues),      engP90      = p90(engValues);
-  const engHcP10    = p10(engHcValues),    engHcP90    = p90(engHcValues);
+  const ratioP10    = p10(ratioValues),    ratioP90    = p90(ratioValues);
   const imprP10     = p10(imprValues),     imprP90     = p90(imprValues);
   const reactP10    = p10(reactValues),    reactP90    = p90(reactValues);
   const commP10     = p10(commValues),     commP90     = p90(commValues);
@@ -4923,17 +4971,17 @@ function renderTSTable(posts) {
         </span>
       </td>
       <td class="text-right ${cellClass(row.impressions, imprP10, imprP90)}">${fmt(row.impressions)}</td>
+      <td class="text-right ${cellClass(row.ratio || 0, ratioP10, ratioP90)}"><strong>${fmtX(row.ratio || 0)}</strong></td>
       <td class="text-right ${cellClass(row.reactions, reactP10, reactP90)}">${fmt(row.reactions)}</td>
       <td class="text-right ${cellClass(row.commentaires, commP10, commP90)}">${fmt(row.commentaires)}</td>
       <td class="text-right ${cellClass(row.republis, repP10, repP90)}">${fmt(row.republis)}</td>
       <td class="text-right ${cellClass(row.clics, clicsRawP10, clicsRawP90)}">${fmt(row.clics)}</td>
       <td class="text-right ${cellClass(row.tauxClics, clicsP10, clicsP90)}">${fmtPct(row.tauxClics)}</td>
-      <td class="text-right ${cellClass(row.tauxEngagement, engP10, engP90)}">
-        <span class="engagement-pill ${engagementClass(row.tauxEngagement)}">
-          ${fmtPct(row.tauxEngagement)}
+      <td class="text-right ${cellClass(row.tauxEngagementHorsClics, engP10, engP90)}">
+        <span class="engagement-pill ${engagementClass(row.tauxEngagementHorsClics)}">
+          ${fmtPct(row.tauxEngagementHorsClics)}
         </span>
       </td>
-      <td class="text-right ${cellClass(row.tauxEngagementHorsClics, engHcP10, engHcP90)}">${fmtPct(row.tauxEngagementHorsClics)}</td>
       <td>${row.media !== '—' ? `<span class="badge badge--neutral">${escHtml(row.media)}</span>` : '<span style="color:var(--color-text-subtle)">—</span>'}</td>
     </tr>
   `).join('');
@@ -5681,6 +5729,193 @@ function takeawaysGeo(posts, data) {
 }
 
 /* ═══════════════════════════════════════════════════════════════
+   CONTENUS — PERSONNES VISIBLES : montrer des gens, ça change quoi ?
+   Colonne « Humain » : Aucun, Portrait (1), Duo (2), Groupe (3 et +).
+   Chaque post est comparé au post typique de son année (d.ratio) ;
+   les filtres de la barre latérale s'appliquent.
+   ═══════════════════════════════════════════════════════════════ */
+
+const hasPeople = d => d.humain && d.humain !== 'Aucun';
+
+function humStats(posts) {
+  return {
+    n: posts.length,
+    ratio: typicalRatio(posts),
+    hc: median(posts.map(d => d.tauxEngagementHorsClics)),
+    com: posts.length ? sum(posts, 'commentaires') / posts.length : 0,
+    commented: posts.length ? posts.filter(d => d.commentaires > 0).length / posts.length * 100 : 0,
+    best: [...posts].sort((a, b) => (b.ratio || 0) - (a.ratio || 0))[0],
+  };
+}
+
+const humCats = posts => sortByOrder([...new Set(posts.map(d => d.humain))], HUMAIN_ORDER);
+
+function humEmpty(box, text) {
+  box.innerHTML = `<div class="empty-state"><i data-lucide="users" aria-hidden="true"></i>` +
+    `<p class="empty-state__title">Données insuffisantes</p><p class="empty-state__desc">${text}</p></div>`;
+}
+
+/* Lignes (thème ou format) × catégories de personnes : score × + nombre de posts */
+function humCrossTable(boxId, posts, rowKey, rowLabel) {
+  const box = $(boxId);
+  if (!box) return;
+  const cats = humCats(posts);
+  const rows = [...new Set(posts.map(rowKey).filter(k => k && k !== '—'))]
+    .map(k => ({ k, n: posts.filter(d => rowKey(d) === k).length }))
+    .sort((a, b) => b.n - a.n);
+  if (cats.length < 2 || !rows.length) { humEmpty(box, 'Il faut au moins deux catégories de personnes dans la sélection.'); return; }
+  let hasThin = false;
+  const head = `<thead><tr><th scope="col">${rowLabel}</th>${cats.map(c => `<th scope="col">${escHtml(c)}</th>`).join('')}</tr></thead>`;
+  const body = rows.map(({ k }) => `<tr><td scope="row">${escHtml(k)}</td>` + cats.map(c => {
+    const list = posts.filter(d => rowKey(d) === k && d.humain === c);
+    if (!list.length) return '<td class="heatmap-cell--empty">—</td>';
+    if (list.length < MIN_RELIABLE_POSTS) hasThin = true;
+    return annualCell(typicalRatio(list), list.length);
+  }).join('') + '</tr>').join('');
+  box.innerHTML = `<table class="heatmap-table" aria-label="${rowLabel} par catégorie de personnes">${head}<tbody>${body}</tbody></table>` +
+    (hasThin ? THIN_LEGEND : '');
+}
+
+function renderHumYearsChart(posts) {
+  const id = 'chart-hum-years';
+  destroyChart(id);
+  const canvas = $(id);
+  if (!canvas) return;
+  const years = [...new Set(posts.map(d => d.date.getFullYear()))].sort((a, b) => a - b);
+  const cats = humCats(posts);
+  const colors = DATA_COLORS();
+  const perYear = years.map(y => posts.filter(d => d.date.getFullYear() === y));
+  state.charts[id] = new Chart(canvas.getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels: years.map(y => [String(y), postsLabel(perYear[years.indexOf(y)].length)]),
+      datasets: cats.map((c, i) => ({
+        label: c,
+        data: perYear.map(list => list.length ? list.filter(d => d.humain === c).length / list.length * 100 : 0),
+        backgroundColor: colors[i % colors.length],
+        borderSkipped: false,
+      })),
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: legendSpec('top', 'end'),
+        tooltip: {
+          ...tooltipBase(),
+          callbacks: {
+            title: items => String(years[items[0].dataIndex]),
+            label: ctx => {
+              const list = perYear[ctx.dataIndex];
+              const n = list.filter(d => d.humain === ctx.dataset.label).length;
+              return ` ${ctx.dataset.label} : ${fmtDec(ctx.raw, 0)} % (${postsLabel(n)})`;
+            },
+          },
+        },
+      },
+      scales: {
+        x: { ...scaleX({ ticks: { maxRotation: 0 } }), stacked: true },
+        y: { ...scaleY({ beginAtZero: true, ticks: { callback: v => `${v} %` } }), max: 100, stacked: true },
+      },
+    },
+  });
+}
+
+function renderHumExamples(posts) {
+  const box = $('hum-examples');
+  if (!box) return;
+  const cats = humCats(posts);
+  if (!cats.length) { humEmpty(box, "Aucun post de la sélection n'a la colonne « Humain » remplie."); return; }
+  const line = d => `<tr><td scope="row">${escHtml(truncate(d.publication || 'Sans titre', 45))}` +
+    `<span class="annual-sub">${[formatDisplayDate(d.date), d.theme !== '—' && d.theme, d.media !== '—' && d.media, placeLabel(d)].filter(Boolean).map(escHtml).join(' · ')}</span></td>` +
+    `<td>${fmt(d.impressions)}</td><td><strong>${fmtX(d.ratio || 0)}</strong></td></tr>`;
+  box.innerHTML = `<div class="annual-topflop-grid">` + cats.map(c => {
+    const top = posts.filter(d => d.humain === c).sort((a, b) => (b.ratio || 0) - (a.ratio || 0)).slice(0, 3);
+    return `<div><p class="annual-list-title">${escHtml(c)}</p>` +
+      `<table class="heatmap-table annual-table annual-topflop"><thead><tr><th scope="col">Post</th><th scope="col">Impressions</th>` +
+      `<th scope="col">Vs post typique</th></tr></thead><tbody>${top.map(line).join('')}</tbody></table></div>`;
+  }).join('') + `</div>`;
+}
+
+function renderHumains(data) {
+  const posts = data.filter(d => d.humain);
+
+  const catsBox = $('hum-cats');
+  const cats = humCats(posts);
+  if (!cats.length) {
+    humEmpty(catsBox, "Aucun post de la sélection n'a la colonne « Humain » remplie.");
+  } else {
+    const row = (label, st, extra = '') => `<tr${extra}><td scope="row">${label}</td>${annualCell(st.ratio, st.n)}` +
+      `<td>${fmtPct(st.hc)}</td><td>${fmtDec(st.com)}</td><td>${fmtDec(st.commented, 0)} %</td>${geoBestCell(st.best ? { best: st.best } : {})}</tr>`;
+    let rows = cats.map(c => row(escHtml(c), humStats(posts.filter(d => d.humain === c)))).join('');
+    const withP = posts.filter(hasPeople), noP = posts.filter(d => d.humain === 'Aucun');
+    if (withP.length && noP.length && cats.length > 2) {
+      rows += row('<strong>Avec des personnes</strong>', humStats(withP), ' class="annual-row--selected"');
+    }
+    catsBox.innerHTML = `<table class="heatmap-table annual-table" aria-label="Résultats par catégorie de personnes visibles">` +
+      `<thead><tr><th scope="col">Personnes</th><th scope="col">Vs post typique</th><th scope="col">Engagement hors clics</th>` +
+      `<th scope="col">Commentaires par post</th><th scope="col">Posts commentés</th><th scope="col">Meilleur post</th></tr></thead>` +
+      `<tbody>${rows}</tbody></table>`;
+  }
+
+  humCrossTable('hum-themes', posts, d => d.theme, 'Thème');
+  humCrossTable('hum-formats', posts, d => d.media, 'Format');
+  renderHumYearsChart(posts);
+  renderHumExamples(posts);
+  renderTakeaways('humains', takeawaysHumains(posts, data));
+}
+
+function takeawaysHumains(posts, data) {
+  if (!posts.length) return [];
+  const out = [];
+  const withP = posts.filter(hasPeople), noP = posts.filter(d => d.humain === 'Aucun');
+
+  if (withP.length >= MIN_GROUP_POSTS && noP.length >= MIN_GROUP_POSTS) {
+    const a = humStats(withP), b = humStats(noP);
+    out.push(Math.abs(a.ratio - b.ratio) < 0.1
+      ? `Montrer des personnes ne change presque rien à la portée : ${strong(fmtX(a.ratio))} un post typique de l'année avec des personnes, ${strong(fmtX(b.ratio))} sans.`
+      : `Les posts où l'on voit des personnes font ${strong(fmtX(a.ratio))} un post typique de leur année, ` +
+        `contre ${strong(fmtX(b.ratio))} sans personne.`);
+    if (Math.abs(a.commented - b.commented) >= 5) {
+      out.push(`${strong(fmtDec(a.commented, 0) + ' %')} des posts avec des personnes reçoivent au moins un commentaire, ` +
+               `contre ${fmtDec(b.commented, 0)} % sans personne.`);
+    }
+  }
+
+  const solid = humCats(posts).map(c => ({ c, ...humStats(posts.filter(d => d.humain === c)) }))
+    .filter(st => st.n >= MIN_GROUP_POSTS).sort((x, y) => y.ratio - x.ratio);
+  if (solid.length >= 2) {
+    const top = solid[0], low = solid[solid.length - 1];
+    if (top.ratio - low.ratio >= 0.15) out.push(`${strong(quoted(top.c))} marche le mieux (${fmtX(top.ratio)} sur ${postsLabel(top.n)}), ` +
+             `${quoted(low.c)} le moins bien (${fmtX(low.ratio)} sur ${postsLabel(low.n)}).`);
+  }
+
+  /* Thème où les visages font la plus grande différence */
+  const themes = [...new Set(posts.map(d => d.theme).filter(t => t && t !== '—'))].map(t => {
+    const w = withP.filter(d => d.theme === t), o = noP.filter(d => d.theme === t);
+    return w.length >= MIN_RELIABLE_POSTS && o.length >= MIN_RELIABLE_POSTS
+      ? { t, w: typicalRatio(w), o: typicalRatio(o) } : null;
+  }).filter(Boolean).sort((x, y) => (y.w - y.o) - (x.w - x.o));
+  if (themes.length && themes[0].w > themes[0].o * 1.1) {
+    out.push(`C'est pour le thème ${strong(quoted(themes[0].t))} que les visages font la plus grande différence ` +
+             `(${fmtX(themes[0].w)} avec des personnes, contre ${fmtX(themes[0].o)} sans).`);
+  }
+
+  const years = [...new Set(posts.map(d => d.date.getFullYear()))].sort((x, y) => x - y);
+  if (years.length >= 2) {
+    const share = y => { const l = posts.filter(d => d.date.getFullYear() === y); return l.filter(hasPeople).length / l.length * 100; };
+    const f = years[0], l = years[years.length - 1];
+    out.push(`On voit des personnes sur ${strong(fmtDec(share(l), 0) + ' %')} des posts en ${l}, contre ${fmtDec(share(f), 0)} % en ${f}.`);
+  }
+
+  if (posts.length < data.length) {
+    const miss = data.length - posts.length;
+    out.push(`${postsLabel(miss)} de la sélection n'${miss > 1 ? 'ont' : 'a'} pas la colonne « Humain » remplie et ne ${miss > 1 ? 'sont pas comptés' : 'est pas compté'} ici.`);
+  }
+  return out;
+}
+
+/* ═══════════════════════════════════════════════════════════════
    TAB — ABONNÉS
    ═══════════════════════════════════════════════════════════════ */
 
@@ -6172,6 +6407,9 @@ function renderTakeaways(key, items) {
 
 const strong     = v => `<strong>${v}</strong>`;
 const typicalImp = posts => median(posts.map(p => p.impressions));
+/* Score « × » d'un groupe : médiane des scores de ses posts (impressions ÷ post typique de leur année) */
+const typicalRatio = posts => median(posts.map(p => p.ratio || 0));
+const fmtX = v => `×${fmtDec(v)}`;
 const postTitle  = post => `« ${escHtml(truncate(post.publication || 'Sans titre', 70))} »`;
 
 /* Groupes d'au moins MIN_GROUP_POSTS posts selon une clé : [{ key, posts }] */
@@ -6196,8 +6434,8 @@ function compareWords(value, ref) {
 
 function takeawaysBilan(data) {
   if (data.length === 0) return [];
-  const out = [`Un post typique est affiché ${strong(fmt(typicalImp(data)))} fois, pour un taux d'engagement de ` +
-               `${strong(fmtPct(median(data.map(d => d.tauxEngagement))))}.`];
+  const out = [`Un post typique est affiché ${strong(fmt(typicalImp(data)))} fois, pour un engagement hors clics de ` +
+               `${strong(fmtPct(median(data.map(d => d.tauxEngagementHorsClics))))}.`];
   if (data.length >= 2 * MIN_GROUP_POSTS) {
     const sorted = [...data].sort((a, b) => a.date - b.date);
     const mid = Math.floor(sorted.length / 2);
@@ -6252,8 +6490,8 @@ function takeawaysPublications(data) {
      dizaines d'affichages se gonfle trop facilement. */
   const wellSeen = data.filter(d => d.impressions >= typicalImp(data));
   if (wellSeen.length >= 2) {
-    const best = [...wellSeen].sort((a, b) => b.tauxEngagement - a.tauxEngagement)[0];
-    out.push(`Parmi tes posts vus au moins autant qu'un post typique, le plus engageant est ${postTitle(best)} (${strong(fmtPct(best.tauxEngagement))}).`);
+    const best = [...wellSeen].sort((a, b) => b.tauxEngagementHorsClics - a.tauxEngagementHorsClics)[0];
+    out.push(`Parmi tes posts vus au moins autant qu'un post typique, le plus engageant est ${postTitle(best)} (${strong(fmtPct(best.tauxEngagementHorsClics))}).`);
   }
   return out;
 }
@@ -6261,20 +6499,20 @@ function takeawaysPublications(data) {
 function takeawaysContenus(data) {
   const out = [];
   const formats = reliableGroups(data, d => d.media)
-    .map(g => ({ ...g, typ: typicalImp(g.posts) })).sort((a, b) => b.typ - a.typ);
+    .map(g => ({ ...g, typ: typicalRatio(g.posts) })).sort((a, b) => b.typ - a.typ);
   if (formats.length >= 2) {
     const best = formats[0], worst = formats[formats.length - 1];
-    out.push(`Les posts au format ${strong(escHtml(best.key))} sont les plus vus : un post typique y est affiché ` +
-             `${strong(fmt(best.typ))} fois, contre ${fmt(worst.typ)} au format ${escHtml(worst.key)}.`);
+    out.push(`Les posts au format ${strong(escHtml(best.key))} sont les plus vus : ${strong(fmtX(best.typ))} un post typique de leur année, ` +
+             `contre ${fmtX(worst.typ)} au format ${escHtml(worst.key)}.`);
   }
   const themes = reliableGroups(data, d => d.theme)
-    .map(g => ({ ...g, eng: avg(g.posts, 'tauxEngagement') })).sort((a, b) => b.eng - a.eng);
+    .map(g => ({ ...g, eng: avg(g.posts, 'tauxEngagementHorsClics') })).sort((a, b) => b.eng - a.eng);
   if (themes.length >= 2) {
     out.push(`Le thème ${strong('« ' + escHtml(themes[0].key) + ' »')} engage le plus : ${strong(fmtPct(themes[0].eng))} ` +
              `en moyenne sur ${postsLabel(themes[0].posts.length)}.`);
     const most = [...themes].sort((a, b) => b.posts.length - a.posts.length)[0];
     if (most.key !== themes[0].key) {
-      const all  = avg(data, 'tauxEngagement');
+      const all  = avg(data, 'tauxEngagementHorsClics');
       const diff = all ? (most.eng - all) / all : 0;
       const how  = Math.abs(diff) <= 0.05 ? 'autant que' : diff > 0 ? 'plus que' : 'moins que';
       out.push(`Ton thème le plus publié, « ${escHtml(most.key)} » (${postsLabel(most.posts.length)}), engage ${how} ` +
@@ -6310,18 +6548,19 @@ function takeawaysCalendrier(data) {
   const active = new Set(data.map(d => `${d.date.getFullYear()}-${d.date.getMonth()}`)).size;
   const perMonth = data.length / months;
   out.push(`Tu publies en moyenne ${strong(fmtDec(perMonth))} post${perMonth >= 2 ? 's' : ''} par mois` +
-           (months > active ? ` ; ${months - active} mois sur ${months} n'ont eu aucune publication.` : ', sans aucun mois vide.'));
+           (months > active ? ` ; ${months - active} mois sur ${months} ${months - active > 1 ? "n'ont" : "n'a"} eu aucune publication.` : ', sans aucun mois vide.'));
 
   const days = reliableGroups(data, d => d.date.getDay())
-    .map(g => ({ ...g, typ: typicalImp(g.posts) })).sort((a, b) => b.typ - a.typ);
+    .map(g => ({ ...g, typ: typicalRatio(g.posts) })).sort((a, b) => b.typ - a.typ);
   if (days.length >= 2) {
-    out.push(`Le ${strong(JOURS_LONGS[days[0].key])} est ton meilleur jour : un post typique y est affiché ${strong(fmt(days[0].typ))} fois ` +
-             `(${postsLabel(days[0].posts.length)}), contre ${fmt(typicalImp(data))} pour l'ensemble de tes posts.`);
+    const last = days[days.length - 1];
+    out.push(`Le ${strong(JOURS_LONGS[days[0].key])} est ton meilleur jour : un post publié ce jour-là fait ${strong(fmtX(days[0].typ))} un post typique de son année ` +
+             `(${postsLabel(days[0].posts.length)}), contre ${fmtX(last.typ)} le ${JOURS_LONGS[last.key]}.`);
   }
   const slots = slotGroups(data).filter(g => g.posts.length >= MIN_GROUP_POSTS)
-    .map(g => ({ ...g, typ: typicalImp(g.posts) })).sort((a, b) => b.typ - a.typ);
+    .map(g => ({ ...g, typ: typicalRatio(g.posts) })).sort((a, b) => b.typ - a.typ);
   out.push(slots.length >= 2
-    ? `Meilleur moment de la journée : ${strong(slots[0].full.replace(/^./, c => c.toLowerCase()))}, avec un post typique affiché ${strong(fmt(slots[0].typ))} fois (${postsLabel(slots[0].posts.length)}).`
+    ? `Meilleur moment de la journée : ${strong(slots[0].full.replace(/^./, c => c.toLowerCase()))}, à ${strong(fmtX(slots[0].typ))} un post typique de l'année (${postsLabel(slots[0].posts.length)}).`
     : `Pas encore assez de posts avec l'heure renseignée pour désigner un meilleur moment de la journée (il en faut au moins ${MIN_GROUP_POSTS} par créneau).`);
   return out;
 }

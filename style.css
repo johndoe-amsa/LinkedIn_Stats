@@ -3548,12 +3548,22 @@ td .engagement-pill--high { color: var(--color-success); }
 }
 
 /* Contenus — Zones géographiques */
-#ct-geo {
+#ct-geo,
+#ct-humains {
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
 }
 
-#ct-geo[hidden] {
+#ct-geo[hidden],
+#ct-humains[hidden] {
   display: none;
 }
+
+/* Période de la vue d'ensemble */
+.overview-scope {
+  margin-top: 0;
+  flex-wrap: wrap;
+}
+.overview-scope p { margin: 0; flex: 1 1 260px; }
+.overview-scope[hidden] { display: none; }

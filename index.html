@@ -286,6 +286,13 @@
         ══════════════════════════════════════════ -->
         <div class="tab-panel is-active" id="panel-bilan" role="tabpanel">
 
+          <!-- Période de la vue d'ensemble : 12 derniers mois sans filtre de dates -->
+          <div class="annual-note overview-scope" id="overview-scope" hidden>
+            <i data-lucide="calendar-range" aria-hidden="true"></i>
+            <p id="overview-scope-text"></p>
+            <button type="button" class="btn btn--ghost btn--sm" id="overview-scope-btn"></button>
+          </div>
+
           <!-- À retenir : phrases générées à partir des données -->
           <section class="takeaways" id="takeaways-bilan" hidden aria-label="À retenir">
             <p class="takeaways__title"><i data-lucide="lightbulb" aria-hidden="true"></i>À retenir</p>
@@ -325,7 +332,7 @@
 
             <div class="kpi-card" id="kpi-engagement">
               <div class="kpi-card__header">
-                <p class="kpi-card__label">Taux d'engagement moyen</p>
+                <p class="kpi-card__label">Engagement hors clics moyen</p>
                 <div class="kpi-card__icon"><i data-lucide="trending-up" aria-hidden="true"></i></div>
               </div>
               <p class="kpi-card__value">—</p>
@@ -335,8 +342,7 @@
                 Post typique : <strong id="kpi-engagement-median">0 %</strong>
               </p>
               <p class="kpi-card__sub">
-                Définition LinkedIn, clics inclus ·
-                hors clics : <strong id="kpi-engagement-horsclics">0 %</strong>
+                Taux LinkedIn, clics inclus : <strong id="kpi-engagement-horsclics">0 %</strong>
               </p>
             </div>
 
@@ -393,7 +399,7 @@
                 <div>
                   <p class="chart-card__label">Évolution mois par mois</p>
                   <h3 class="chart-card__title">Mes posts sont-ils plus vus et plus engageants au fil des mois ?</h3>
-                  <p class="chart-card__desc">Barres : impressions totales du mois. Courbe : taux d'engagement moyen du mois. Pointillés : ton engagement moyen sur tout l'historique.</p>
+                  <p class="chart-card__desc">Barres : impressions totales du mois. Courbe : engagement hors clics moyen du mois. Pointillés : ta moyenne sur tout l'historique.</p>
                 </div>
                 <div class="ts-tf-header-cluster">
                   <div class="chart-card__badge" id="chart-timeline-range"></div>
@@ -405,7 +411,7 @@
                       <p class="chart-info-popover__title">Comment lire ce graphique</p>
                       <div class="chart-info-popover__section">
                         <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                        <p class="chart-info-popover__text">Pour chaque mois, le nombre total d'affichages de tes posts (barres) et leur taux d'engagement moyen (courbe).</p>
+                        <p class="chart-info-popover__text">Pour chaque mois, le nombre total d'affichages de tes posts (barres) et leur engagement hors clics moyen (courbe).</p>
                       </div>
                       <div class="chart-info-popover__section">
                         <p class="chart-info-popover__section-label">Comment le lire</p>
@@ -417,14 +423,14 @@
                       </div>
                       <div class="chart-info-popover__section chart-info-popover__section--more">
                         <p class="chart-info-popover__section-label">Pour aller plus loin</p>
-                        <p class="chart-info-popover__text">Taux d'engagement = définition LinkedIn : clics, réactions, commentaires, republications et abonnés gagnés, divisés par les impressions.</p>
+                        <p class="chart-info-popover__text">Engagement hors clics = réactions, commentaires et republications ÷ impressions. Le taux de LinkedIn compte aussi les clics, et chaque page tournée d'un carrousel en est un : il gonfle les carrousels sans dire si le public est plus intéressé.</p>
                       </div>
                     </div>
                   </div>
                 </div>
               </div>
               <div class="chart-card__body">
-                <canvas id="chart-timeline" aria-label="Évolution des impressions et du taux d'engagement"></canvas>
+                <canvas id="chart-timeline" aria-label="Évolution des impressions et de l'engagement hors clics"></canvas>
               </div>
             </div>
 
@@ -436,7 +442,7 @@
               <div>
                 <p class="section-label">Podium</p>
                 <h3 class="section-title">Les 3 posts les plus vus</h3>
-                <p class="section-desc">Classés par nombre d'impressions sur la période choisie.</p>
+                <p class="section-desc">Classés selon leur score par rapport au post typique de leur année (×).</p>
               </div>
               <div class="chart-info-wrapper">
                 <button class="chart-info-btn" type="button" aria-label="Comment lire : Les 3 posts les plus vus">
@@ -446,11 +452,11 @@
                   <p class="chart-info-popover__title">Comment lire ce classement</p>
                   <div class="chart-info-popover__section">
                     <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                    <p class="chart-info-popover__text">Les trois posts les plus affichés de la période filtrée, avec leur engagement et leurs clics.</p>
+                    <p class="chart-info-popover__text">Les trois posts de la période qui ont le plus dépassé le post typique de leur année, avec leurs impressions, leur engagement hors clics et leurs clics.</p>
                   </div>
                   <div class="chart-info-popover__section">
                     <p class="chart-info-popover__section-label">Comment le lire</p>
-                    <p class="chart-info-popover__text">C'est un classement de visibilité, pas de qualité : un post peut être très vu et peu engageant. Pour savoir quels posts ont vraiment marché, consulte le classement de l'onglet Publications.</p>
+                    <p class="chart-info-popover__text">×3,0 : vu trois fois plus qu'un post ordinaire de la même année. C'est un classement de visibilité, pas de qualité : un post peut être très vu et peu engageant. Pour savoir quels posts ont vraiment marché, consulte le classement de l'onglet Publications.</p>
                   </div>
                   <div class="chart-info-popover__section">
                     <p class="chart-info-popover__section-label">Attention à</p>
@@ -623,7 +629,7 @@
                 <div class="chart-card__actions">
                   <button class="btn btn--ghost btn--sm lab-tf-toggle is-active" data-mode="global" type="button" aria-pressed="true">Meilleurs au global</button>
                   <button class="btn btn--ghost btn--sm lab-tf-toggle" data-mode="normalized" type="button" aria-pressed="false">Meilleurs pour leur format</button>
-                  <button class="btn btn--ghost btn--sm lab-tf-toggle" data-mode="raw" type="button" aria-pressed="false">Taux d'engagement seul</button>
+                  <button class="btn btn--ghost btn--sm lab-tf-toggle" data-mode="raw" type="button" aria-pressed="false">Engagement seul</button>
                 </div>
                 <div class="chart-info-wrapper">
                   <button class="chart-info-btn" type="button" aria-label="Comment lire : Quels posts ont le mieux et le moins bien marché ?">
@@ -639,7 +645,7 @@
                       <p class="chart-info-popover__section-label">Comment le lire</p>
                       <p class="chart-info-popover__text"><strong>Meilleurs au global</strong> (recommandé) : un post doit à la fois bien engager <em>et</em> être bien vu, par rapport aux posts du même format (image, vidéo…).</p>
                       <p class="chart-info-popover__text"><strong>Meilleurs pour leur format</strong> : l'engagement du post comparé à celui d'un post typique du même format. « 1,5× » = 50 % de mieux.</p>
-                      <p class="chart-info-popover__text"><strong>Taux d'engagement seul</strong> : le taux brut, sans comparaison.</p>
+                      <p class="chart-info-popover__text"><strong>Engagement seul</strong> : l'engagement hors clics brut, sans comparaison.</p>
                       <p class="chart-info-popover__text">Survole ou touche une ligne pour voir le détail du post.</p>
                     </div>
                     <div class="chart-info-popover__section">
@@ -720,7 +726,7 @@
                     <p class="chart-info-popover__title">Comment lire ce tableau</p>
                     <div class="chart-info-popover__section">
                       <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                      <p class="chart-info-popover__text">Chaque post de la période avec tous ses chiffres : impressions, réactions, commentaires, republications, clics, taux de clics et taux d'engagement.</p>
+                      <p class="chart-info-popover__text">Chaque post de la période avec tous ses chiffres : impressions, réactions, commentaires, republications, clics, taux de clics et engagement hors clics.</p>
                     </div>
                     <div class="chart-info-popover__section">
                       <p class="chart-info-popover__section-label">Comment le lire</p>
@@ -750,6 +756,10 @@
                     <th class="sortable text-right" data-col="impressions" tabindex="0" aria-sort="none">
                       Impressions <span class="sort-icon" aria-hidden="true"></span>
                     </th>
+                    <th class="sortable text-right" data-col="ratio" tabindex="0" aria-sort="none"
+                        title="Impressions du post ÷ impressions d'un post typique de son année. ×2 = vu deux fois plus qu'un post ordinaire de la même année.">
+                      Vs typique <span class="sort-icon" aria-hidden="true"></span>
+                    </th>
                     <th class="sortable text-right" data-col="reactions" tabindex="0" aria-sort="none">
                       Réactions <span class="sort-icon" aria-hidden="true"></span>
                     </th>
@@ -766,12 +776,8 @@
                       Taux de clics <span class="sort-icon" aria-hidden="true"></span>
                     </th>
                     <th class="sortable text-right" data-col="engagement" tabindex="0" aria-sort="none"
-                        title="Taux d'engagement LinkedIn : clics, réactions, commentaires, republications et abonnés gagnés ÷ impressions">
+                        title="Engagement hors clics : réactions, commentaires et republications ÷ impressions">
                       Engagement <span class="sort-icon" aria-hidden="true"></span>
-                    </th>
-                    <th class="sortable text-right" data-col="engagementHorsClics" tabindex="0" aria-sort="none"
-                        title="(Réactions + commentaires + republications) ÷ impressions — sans les clics">
-                      Hors clics <span class="sort-icon" aria-hidden="true"></span>
                     </th>
                     <th>Média</th>
                   </tr>
@@ -846,7 +852,7 @@
                     </div>
                     <div class="chart-info-popover__section chart-info-popover__section--more">
                       <p class="chart-info-popover__section-label">Pour aller plus loin</p>
-                      <p class="chart-info-popover__text">« Post typique » = la médiane : la moitié des posts font mieux, l'autre moitié moins. Contrairement à la moyenne, un post viral ne la fait pas bondir.</p>
+                      <p class="chart-info-popover__text">« Post typique » = la médiane : la moitié des posts font mieux, l'autre moitié moins. Contrairement à la moyenne, un post viral ne la fait pas bondir. « ×1,5 » veut dire que le post typique du groupe a été vu 1,5 fois plus qu'un post typique de son année. On compare ainsi des posts d'années où le compte n'avait pas la même taille.</p>
                     </div>
                   </div>
                 </div>
@@ -861,7 +867,7 @@
                 <div>
                   <p class="chart-card__label">Jour de publication</p>
                   <h3 class="chart-card__title">Quel jour de la semaine publier ?</h3>
-                  <p class="chart-card__desc">Barres : impressions d'un post typique selon le jour de publication. Courbe : engagement moyen. Sous chaque jour, le nombre de posts.</p>
+                  <p class="chart-card__desc">Barres : un post typique de ce jour comparé au post typique de son année (×1,0 = dans la normale). Courbe : engagement hors clics moyen. Sous chaque jour, le nombre de posts.</p>
                 </div>
               <div class="chart-info-wrapper">
                 <button class="chart-info-btn" type="button" aria-label="Comment lire : Quel jour de la semaine publier ?">
@@ -871,7 +877,7 @@
                   <p class="chart-info-popover__title">Comment lire ce graphique</p>
                   <div class="chart-info-popover__section">
                     <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                    <p class="chart-info-popover__text">Pour chaque jour de la semaine, combien de fois un post ordinaire publié ce jour-là a été affiché, et son engagement moyen. Tous les posts datés comptent, même sans heure.</p>
+                    <p class="chart-info-popover__text">Pour chaque jour de la semaine, combien un post ordinaire publié ce jour-là a été vu par rapport au post typique de son année (score ×), et son engagement hors clics moyen. Tous les posts datés comptent, même sans heure.</p>
                   </div>
                   <div class="chart-info-popover__section">
                     <p class="chart-info-popover__section-label">Comment le lire</p>
@@ -883,13 +889,13 @@
                   </div>
                   <div class="chart-info-popover__section chart-info-popover__section--more">
                     <p class="chart-info-popover__section-label">Pour aller plus loin</p>
-                    <p class="chart-info-popover__text">« Post typique » = la médiane : la moitié des posts font mieux, l'autre moitié moins. Contrairement à la moyenne, un post viral ne la fait pas bondir.</p>
+                    <p class="chart-info-popover__text">« Post typique » = la médiane : la moitié des posts font mieux, l'autre moitié moins. Contrairement à la moyenne, un post viral ne la fait pas bondir. « ×1,5 » veut dire que le post typique du groupe a été vu 1,5 fois plus qu'un post typique de son année. On compare ainsi des posts d'années où le compte n'avait pas la même taille.</p>
                   </div>
                 </div>
               </div>
               </div>
               <div class="chart-card__body">
-                <canvas id="chart-weekday" aria-label="Impressions d'un post typique et engagement moyen par jour de la semaine"></canvas>
+                <canvas id="chart-weekday" aria-label="Score par rapport au post typique et engagement hors clics moyen par jour de la semaine"></canvas>
               </div>
               <p class="chart-card__note">* moins de 5 posts : résultat peu fiable (barre pâle).</p>
             </div>
@@ -908,7 +914,7 @@
                   <p class="chart-info-popover__title">Comment lire ce graphique</p>
                   <div class="chart-info-popover__section">
                     <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                    <p class="chart-info-popover__text">Les posts regroupés en cinq tranches horaires (tôt, matinée, midi, après-midi, soir) : impressions d'un post typique et engagement moyen.</p>
+                    <p class="chart-info-popover__text">Les posts regroupés en cinq tranches horaires (tôt, matinée, midi, après-midi, soir) : score × du post typique (vs post typique de son année) et engagement hors clics moyen.</p>
                   </div>
                   <div class="chart-info-popover__section">
                     <p class="chart-info-popover__section-label">Comment le lire</p>
@@ -920,13 +926,13 @@
                   </div>
                   <div class="chart-info-popover__section chart-info-popover__section--more">
                     <p class="chart-info-popover__section-label">Pour aller plus loin</p>
-                    <p class="chart-info-popover__text">« Post typique » = la médiane : la moitié des posts font mieux, l'autre moitié moins. Contrairement à la moyenne, un post viral ne la fait pas bondir.</p>
+                    <p class="chart-info-popover__text">« Post typique » = la médiane : la moitié des posts font mieux, l'autre moitié moins. Contrairement à la moyenne, un post viral ne la fait pas bondir. « ×1,5 » veut dire que le post typique du groupe a été vu 1,5 fois plus qu'un post typique de son année. On compare ainsi des posts d'années où le compte n'avait pas la même taille.</p>
                   </div>
                 </div>
               </div>
               </div>
               <div class="chart-card__body">
-                <canvas id="chart-slots" aria-label="Impressions d'un post typique et engagement moyen par tranche horaire"></canvas>
+                <canvas id="chart-slots" aria-label="Score par rapport au post typique et engagement hors clics moyen par tranche horaire"></canvas>
               </div>
               <p class="chart-card__note">* moins de 5 posts : résultat peu fiable (barre pâle).</p>
             </div>
@@ -941,8 +947,8 @@
                 </div>
                 <div class="ts-tf-header-cluster">
                   <div class="chart-card__actions">
-                    <button class="btn btn--secondary heatmap-jh-toggle is-active" data-metric="impressions">Impressions</button>
-                    <button class="btn btn--secondary heatmap-jh-toggle" data-metric="engagement">Engagement</button>
+                    <button class="btn btn--secondary heatmap-jh-toggle is-active" data-metric="impressions">Vs post typique</button>
+                    <button class="btn btn--secondary heatmap-jh-toggle" data-metric="engagement">Engagement hors clics</button>
                   </div>
                   <div class="chart-info-wrapper">
                     <button class="chart-info-btn" type="button" aria-label="Comment lire : Quel jour et à quelle heure publier ?">
@@ -952,7 +958,7 @@
                       <p class="chart-info-popover__title">Comment lire ce tableau</p>
                       <div class="chart-info-popover__section">
                         <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                        <p class="chart-info-popover__text">Selon le bouton : les impressions d'un post typique ou l'engagement moyen, pour chaque créneau jour × heure où tu as publié.</p>
+                        <p class="chart-info-popover__text">Selon le bouton : le score × du post typique (vs post typique de son année) ou l'engagement hors clics moyen, pour chaque créneau jour × heure où tu as publié.</p>
                       </div>
                       <div class="chart-info-popover__section">
                         <p class="chart-info-popover__section-label">Comment le lire</p>
@@ -1432,7 +1438,7 @@
                   <div>
                     <p class="chart-card__label">Qualité annuelle</p>
                     <h3 class="chart-card__title">Mes posts engagent-ils mieux qu'avant ?</h3>
-                    <p class="chart-card__desc">Taux d'engagement moyen et taux de clics moyen de chaque année.</p>
+                    <p class="chart-card__desc">Engagement hors clics moyen et taux de clics moyen de chaque année.</p>
                   </div>
                   <div class="chart-info-wrapper">
                     <button class="chart-info-btn" type="button" aria-label="Comment lire : Mes posts engagent-ils mieux qu'avant ?">
@@ -1442,25 +1448,25 @@
                       <p class="chart-info-popover__title">Comment lire ce graphique</p>
                       <div class="chart-info-popover__section">
                         <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                        <p class="chart-info-popover__text">Pour chaque année, le taux d'engagement moyen et le taux de clics moyen de tes posts.</p>
+                        <p class="chart-info-popover__text">Pour chaque année, l'engagement hors clics moyen et le taux de clics moyen de tes posts.</p>
                       </div>
                       <div class="chart-info-popover__section">
                         <p class="chart-info-popover__section-label">Comment le lire</p>
-                        <p class="chart-info-popover__text">Taux d'engagement : part des affichages suivis d'une action (clic, réaction, commentaire, republication, abonnement). Taux de clics : part des affichages suivis d'un clic.</p>
+                        <p class="chart-info-popover__text">Engagement hors clics : part des affichages suivis d'une réaction, d'un commentaire ou d'une republication. Taux de clics : part des affichages suivis d'un clic.</p>
                       </div>
                       <div class="chart-info-popover__section">
                         <p class="chart-info-popover__section-label">Attention à</p>
-                        <p class="chart-info-popover__text">Les clics comptent dans les deux taux : le taux d'engagement est donc toujours au moins égal au taux de clics.</p>
+                        <p class="chart-info-popover__text">Les deux taux mesurent des gestes différents : un post très cliqué (un carrousel qu'on fait défiler) peut avoir peu de réactions, et inversement.</p>
                       </div>
                       <div class="chart-info-popover__section chart-info-popover__section--more">
                         <p class="chart-info-popover__section-label">Pour aller plus loin</p>
-                        <p class="chart-info-popover__text">Taux d'engagement = définition LinkedIn : clics, réactions, commentaires, republications et abonnés gagnés, divisés par les impressions.</p>
+                        <p class="chart-info-popover__text">Engagement hors clics = réactions, commentaires et republications ÷ impressions. Le taux de LinkedIn compte aussi les clics, et chaque page tournée d'un carrousel en est un : il gonfle les carrousels sans dire si le public est plus intéressé.</p>
                       </div>
                     </div>
                   </div>
                 </div>
                 <div class="chart-card__body">
-                  <canvas id="chart-yearly-eng-clicks" aria-label="Taux d'engagement et taux de clics moyens par année"></canvas>
+                  <canvas id="chart-yearly-eng-clicks" aria-label="Engagement hors clics et taux de clics moyens par année"></canvas>
                 </div>
               </div>
 
@@ -1533,7 +1539,7 @@
                         <p class="chart-info-popover__title">Comment lire ce graphique</p>
                         <div class="chart-info-popover__section">
                           <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                          <p class="chart-info-popover__text">Quatre indicateurs : engagement moyen, taux de clics moyen, impressions d'un post typique et interactions par post, pour chaque année.</p>
+                          <p class="chart-info-popover__text">Quatre indicateurs : engagement hors clics moyen, taux de clics moyen, impressions d'un post typique et interactions par post, pour chaque année.</p>
                         </div>
                         <div class="chart-info-popover__section">
                           <p class="chart-info-popover__section-label">Comment le lire</p>
@@ -1561,7 +1567,7 @@
                     <div>
                       <p class="chart-card__label">Saisonnalité de l'engagement</p>
                       <h3 class="chart-card__title">Quels mois de l'année sont les plus engageants ?</h3>
-                      <p class="chart-card__desc">Taux d'engagement moyen de chaque mois, une courbe par année.</p>
+                      <p class="chart-card__desc">Engagement hors clics moyen de chaque mois, une courbe par année.</p>
                     </div>
                     <div class="chart-info-wrapper">
                       <button class="chart-info-btn" type="button" aria-label="Comment lire : Quels mois de l'année sont les plus engageants ?">
@@ -1571,7 +1577,7 @@
                         <p class="chart-info-popover__title">Comment lire ce graphique</p>
                         <div class="chart-info-popover__section">
                           <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                          <p class="chart-info-popover__text">Pour chaque mois, l'engagement moyen des posts publiés ce mois-là, année par année.</p>
+                          <p class="chart-info-popover__text">Pour chaque mois, l'engagement hors clics moyen des posts publiés ce mois-là, année par année.</p>
                         </div>
                         <div class="chart-info-popover__section">
                           <p class="chart-info-popover__section-label">Comment le lire</p>
@@ -1585,7 +1591,7 @@
                     </div>
                   </div>
                   <div class="chart-card__body">
-                    <canvas id="chart-compare-trend" aria-label="Évolution mensuelle du taux d'engagement par année"></canvas>
+                    <canvas id="chart-compare-trend" aria-label="Évolution mensuelle de l'engagement hors clics par année"></canvas>
                   </div>
                 </div>
 
@@ -1656,6 +1662,10 @@
               <i data-lucide="git-compare-arrows" aria-hidden="true"></i>
               Deux thèmes face à face
             </button>
+            <button class="ct-mode-toggle" data-mode="humains" type="button" aria-pressed="false" id="ct-humains-btn" hidden>
+              <i data-lucide="users" aria-hidden="true"></i>
+              Personnes visibles
+            </button>
             <button class="ct-mode-toggle" data-mode="geo" type="button" aria-pressed="false" id="ct-geo-btn" hidden>
               <i data-lucide="globe" aria-hidden="true"></i>
               Zones géographiques
@@ -1682,8 +1692,8 @@
                   </div>
                   <div class="ts-tf-header-cluster">
                     <div class="chart-card__actions">
-                      <button class="btn btn--ghost btn--sm heatmap-toggle is-active" data-metric="engagement">Engagement</button>
-                      <button class="btn btn--ghost btn--sm heatmap-toggle" data-metric="impressions">Impressions</button>
+                      <button class="btn btn--ghost btn--sm heatmap-toggle is-active" data-metric="engagement">Engagement hors clics</button>
+                      <button class="btn btn--ghost btn--sm heatmap-toggle" data-metric="impressions">Vs post typique</button>
                     </div>
                     <div class="chart-info-wrapper">
                       <button class="chart-info-btn" type="button" aria-label="Comment lire : Quel format pour quel sujet ?">
@@ -1693,7 +1703,7 @@
                         <p class="chart-info-popover__title">Comment lire ce tableau</p>
                         <div class="chart-info-popover__section">
                           <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                          <p class="chart-info-popover__text">Pour chaque thème (lignes) et chaque format (colonnes) : l'engagement moyen ou les impressions d'un post typique, selon le bouton choisi.</p>
+                          <p class="chart-info-popover__text">Pour chaque thème (lignes) et chaque format (colonnes) : l'engagement hors clics moyen ou le score par rapport au post typique de l'année, selon le bouton choisi.</p>
                         </div>
                         <div class="chart-info-popover__section">
                           <p class="chart-info-popover__section-label">Comment le lire</p>
@@ -1705,7 +1715,7 @@
                         </div>
                         <div class="chart-info-popover__section chart-info-popover__section--more">
                           <p class="chart-info-popover__section-label">Pour aller plus loin</p>
-                          <p class="chart-info-popover__text">Engagement = moyenne des taux des posts de la case. Impressions = post typique (médiane).</p>
+                          <p class="chart-info-popover__text">Engagement = moyenne des taux des posts de la case. Vs post typique = médiane des scores × des posts de la case. « ×1,5 » veut dire que le post typique du groupe a été vu 1,5 fois plus qu'un post typique de son année. On compare ainsi des posts d'années où le compte n'avait pas la même taille.</p>
                         </div>
                       </div>
                     </div>
@@ -1722,7 +1732,7 @@
                   <div>
                     <p class="chart-card__label">Effort et résultat</p>
                     <h3 class="chart-card__title">Les sujets où je publie le plus rapportent-ils autant ?</h3>
-                    <p class="chart-card__desc">Pour chaque thème : le nombre de posts publiés et leur engagement moyen. Pointillés : ton engagement moyen.</p>
+                    <p class="chart-card__desc">Pour chaque thème : le nombre de posts publiés et leur engagement hors clics moyen. Pointillés : ta moyenne.</p>
                   </div>
                   <div class="chart-info-wrapper">
                     <button class="chart-info-btn" type="button" aria-label="Comment lire : Les sujets où je publie le plus rapportent-ils autant ?">
@@ -1732,7 +1742,7 @@
                       <p class="chart-info-popover__title">Comment lire ce graphique</p>
                       <div class="chart-info-popover__section">
                         <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                        <p class="chart-info-popover__text">Pour chaque thème, le nombre de posts publiés (l'effort) et leur taux d'engagement moyen (le résultat).</p>
+                        <p class="chart-info-popover__text">Pour chaque thème, le nombre de posts publiés (l'effort) et leur engagement hors clics moyen (le résultat).</p>
                       </div>
                       <div class="chart-info-popover__section">
                         <p class="chart-info-popover__section-label">Comment le lire</p>
@@ -1744,7 +1754,7 @@
                       </div>
                       <div class="chart-info-popover__section chart-info-popover__section--more">
                         <p class="chart-info-popover__section-label">Pour aller plus loin</p>
-                        <p class="chart-info-popover__text">Pointillés = engagement moyen de tous tes posts, sur tout l'historique. Taux d'engagement = définition LinkedIn : clics, réactions, commentaires, republications et abonnés gagnés, divisés par les impressions.</p>
+                        <p class="chart-info-popover__text">Pointillés = engagement hors clics moyen de tous tes posts, sur tout l'historique. Engagement hors clics = réactions, commentaires et republications ÷ impressions. Le taux de LinkedIn compte aussi les clics, et chaque page tournée d'un carrousel en est un : il gonfle les carrousels sans dire si le public est plus intéressé.</p>
                       </div>
                     </div>
                   </div>
@@ -1836,7 +1846,7 @@
                       <div class="chart-card__actions">
                         <button class="btn btn--ghost btn--sm ts-tf-toggle is-active" data-mode="global" type="button" aria-pressed="true">Meilleurs au global</button>
                         <button class="btn btn--ghost btn--sm ts-tf-toggle" data-mode="normalized" type="button" aria-pressed="false">Meilleurs pour leur format</button>
-                        <button class="btn btn--ghost btn--sm ts-tf-toggle" data-mode="raw" type="button" aria-pressed="false">Taux d'engagement seul</button>
+                        <button class="btn btn--ghost btn--sm ts-tf-toggle" data-mode="raw" type="button" aria-pressed="false">Engagement seul</button>
                       </div>
                       <div class="chart-info-wrapper">
                         <button class="chart-info-btn" type="button" aria-label="Comment lire : Quels posts de ce thème ont le mieux et le moins bien marché ?">
@@ -1852,7 +1862,7 @@
                             <p class="chart-info-popover__section-label">Comment le lire</p>
                             <p class="chart-info-popover__text"><strong>Meilleurs au global</strong> (recommandé) : un post doit à la fois bien engager <em>et</em> être bien vu, par rapport aux posts du même format (image, vidéo…).</p>
                             <p class="chart-info-popover__text"><strong>Meilleurs pour leur format</strong> : l'engagement du post comparé à celui d'un post typique du même format. « 1,5× » = 50 % de mieux.</p>
-                            <p class="chart-info-popover__text"><strong>Taux d'engagement seul</strong> : le taux brut, sans comparaison.</p>
+                            <p class="chart-info-popover__text"><strong>Engagement seul</strong> : l'engagement hors clics brut, sans comparaison.</p>
                             <p class="chart-info-popover__text">Survole ou touche une ligne pour voir le détail du post.</p>
                           </div>
                           <div class="chart-info-popover__section">
@@ -1890,7 +1900,7 @@
                         <p class="chart-info-popover__title">Comment lire ce graphique</p>
                         <div class="chart-info-popover__section">
                           <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                          <p class="chart-info-popover__text">Chaque post du thème, placé selon ses impressions (horizontalement) et son taux d'engagement (verticalement).</p>
+                          <p class="chart-info-popover__text">Chaque post du thème, placé selon ses impressions (horizontalement) et son engagement hors clics (verticalement).</p>
                         </div>
                         <div class="chart-info-popover__section">
                           <p class="chart-info-popover__section-label">Comment le lire</p>
@@ -1957,7 +1967,7 @@
                     <div>
                       <p class="chart-card__label">Heure de publication</p>
                       <h3 class="chart-card__title">À quelle heure publier sur ce thème ?</h3>
-                      <p class="chart-card__desc">Engagement moyen selon l'heure de publication. La barre en couleur pleine est la meilleure heure.</p>
+                      <p class="chart-card__desc">Engagement hors clics moyen selon l'heure de publication. La barre en couleur pleine est la meilleure heure.</p>
                     </div>
                     <div class="chart-info-wrapper">
                       <button class="chart-info-btn" type="button" aria-label="Comment lire : À quelle heure publier sur ce thème ?">
@@ -1967,7 +1977,7 @@
                         <p class="chart-info-popover__title">Comment lire ce graphique</p>
                         <div class="chart-info-popover__section">
                           <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                          <p class="chart-info-popover__text">Le taux d'engagement moyen des posts du thème, selon leur heure de publication.</p>
+                          <p class="chart-info-popover__text">L'engagement hors clics moyen des posts du thème, selon leur heure de publication.</p>
                         </div>
                         <div class="chart-info-popover__section">
                           <p class="chart-info-popover__section-label">Comment le lire</p>
@@ -1981,7 +1991,7 @@
                     </div>
                   </div>
                   <div class="chart-card__body">
-                    <canvas id="chart-ts-hour" aria-label="Engagement moyen par heure de publication"></canvas>
+                    <canvas id="chart-ts-hour" aria-label="Engagement hors clics moyen par heure de publication"></canvas>
                     <div class="empty-state empty-state--mini" id="ts-hour-fallback" hidden>
                       <i data-lucide="clock" aria-hidden="true"></i>
                       <p class="empty-state__title">Pas de données horaires</p>
@@ -1995,7 +2005,7 @@
                     <div>
                       <p class="chart-card__label">Saisonnalité du thème</p>
                       <h3 class="chart-card__title">Quels mois de l'année ce thème engage-t-il le plus ?</h3>
-                      <p class="chart-card__desc">Engagement moyen par mois de l'année, toutes années confondues.</p>
+                      <p class="chart-card__desc">Engagement hors clics moyen par mois de l'année, toutes années confondues.</p>
                     </div>
                     <div class="chart-info-wrapper">
                       <button class="chart-info-btn" type="button" aria-label="Comment lire : Quels mois de l'année ce thème engage-t-il le plus ?">
@@ -2005,7 +2015,7 @@
                         <p class="chart-info-popover__title">Comment lire ce graphique</p>
                         <div class="chart-info-popover__section">
                           <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                          <p class="chart-info-popover__text">Pour chaque mois (janvier, février…), l'engagement moyen des posts du thème publiés ce mois-là, toutes années confondues.</p>
+                          <p class="chart-info-popover__text">Pour chaque mois (janvier, février…), l'engagement hors clics moyen des posts du thème publiés ce mois-là, toutes années confondues.</p>
                         </div>
                         <div class="chart-info-popover__section">
                           <p class="chart-info-popover__section-label">Comment le lire</p>
@@ -2019,7 +2029,7 @@
                     </div>
                   </div>
                   <div class="chart-card__body">
-                    <canvas id="chart-ts-trend" aria-label="Évolution mensuelle du taux d'engagement"></canvas>
+                    <canvas id="chart-ts-trend" aria-label="Évolution mensuelle de l'engagement hors clics"></canvas>
                   </div>
                 </div>
 
@@ -2032,7 +2042,7 @@
                     <div>
                       <p class="chart-card__label">Formats du thème</p>
                       <h3 class="chart-card__title">Quel format marche le mieux pour ce thème ?</h3>
-                      <p class="chart-card__desc">Pour chaque format : impressions d'un post typique et engagement moyen.</p>
+                      <p class="chart-card__desc">Pour chaque format : impressions d'un post typique et engagement hors clics moyen.</p>
                     </div>
                     <div class="chart-info-wrapper">
                       <button class="chart-info-btn" type="button" aria-label="Comment lire : Quel format marche le mieux pour ce thème ?">
@@ -2042,7 +2052,7 @@
                         <p class="chart-info-popover__title">Comment lire ce graphique</p>
                         <div class="chart-info-popover__section">
                           <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                          <p class="chart-info-popover__text">Pour chaque format utilisé dans ce thème (image, carrousel, vidéo…) : combien de fois un post typique a été affiché, et son engagement moyen.</p>
+                          <p class="chart-info-popover__text">Pour chaque format utilisé dans ce thème (image, carrousel, vidéo…) : combien de fois un post typique a été affiché, et son engagement hors clics moyen.</p>
                         </div>
                         <div class="chart-info-popover__section">
                           <p class="chart-info-popover__section-label">Comment le lire</p>
@@ -2241,7 +2251,7 @@
                         <p class="chart-info-popover__title">Comment lire ce graphique</p>
                         <div class="chart-info-popover__section">
                           <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                          <p class="chart-info-popover__text">Quatre indicateurs : engagement moyen, taux de clics moyen, impressions d'un post typique et interactions par post, pour chaque thème.</p>
+                          <p class="chart-info-popover__text">Quatre indicateurs : engagement hors clics moyen, taux de clics moyen, impressions d'un post typique et interactions par post, pour chaque thème.</p>
                         </div>
                         <div class="chart-info-popover__section">
                           <p class="chart-info-popover__section-label">Comment le lire</p>
@@ -2268,7 +2278,7 @@
                     <div>
                       <p class="chart-card__label">Saisonnalité des thèmes</p>
                       <h3 class="chart-card__title">Quels mois de l'année chaque thème engage-t-il le plus ?</h3>
-                      <p class="chart-card__desc">Engagement moyen par mois de l'année, toutes années confondues, une courbe par thème.</p>
+                      <p class="chart-card__desc">Engagement hors clics moyen par mois de l'année, toutes années confondues, une courbe par thème.</p>
                     </div>
                     <div class="chart-info-wrapper">
                       <button class="chart-info-btn" type="button" aria-label="Comment lire : Quels mois de l'année chaque thème engage-t-il le plus ?">
@@ -2278,7 +2288,7 @@
                         <p class="chart-info-popover__title">Comment lire ce graphique</p>
                         <div class="chart-info-popover__section">
                           <p class="chart-info-popover__section-label">Ce que ça montre</p>
-                          <p class="chart-info-popover__text">Pour chaque mois, l'engagement moyen des posts de chaque thème publiés ce mois-là, toutes années confondues.</p>
+                          <p class="chart-info-popover__text">Pour chaque mois, l'engagement hors clics moyen des posts de chaque thème publiés ce mois-là, toutes années confondues.</p>
                         </div>
                         <div class="chart-info-popover__section">
                           <p class="chart-info-popover__section-label">Comment le lire</p>
@@ -2292,7 +2302,7 @@
                     </div>
                   </div>
                   <div class="chart-card__body">
-                    <canvas id="chart-ct-trend" aria-label="Évolution mensuelle du taux d'engagement par thème"></canvas>
+                    <canvas id="chart-ct-trend" aria-label="Évolution mensuelle de l'engagement hors clics par thème"></canvas>
                   </div>
                 </div>
 
@@ -2440,6 +2450,177 @@
               </div>
             </section>
           </div><!-- /#ct-geo -->
+
+          <div id="ct-humains" hidden>
+
+            <section class="takeaways" id="takeaways-humains" hidden aria-label="À retenir">
+              <p class="takeaways__title"><i data-lucide="lightbulb" aria-hidden="true"></i>À retenir</p>
+              <ul class="takeaways__list"></ul>
+            </section>
+
+            <section class="charts-grid" aria-label="Personnes visibles">
+              <div class="chart-card chart-card--wide">
+                <div class="chart-card__header">
+                  <div>
+                    <p class="chart-card__label">Personnes visibles</p>
+                    <h3 class="chart-card__title">Montrer des personnes, ça change quoi ?</h3>
+                    <p class="chart-card__desc">Les posts regroupés selon la colonne « Humain » : aucune personne, une seule (portrait), deux (duo) ou trois et plus (groupe).</p>
+                  </div>
+                <div class="chart-info-wrapper">
+                  <button class="chart-info-btn" type="button" aria-label="Comment lire : Montrer des personnes, ça change quoi ?">
+                    <i data-lucide="info" aria-hidden="true"></i>
+                  </button>
+                  <div class="chart-info-popover" role="tooltip">
+                    <p class="chart-info-popover__title">Comment lire ce bloc</p>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Ce que ça montre</p>
+                      <p class="chart-info-popover__text">Pour chaque catégorie : le score par rapport au post typique de l'année, l'engagement hors clics, les commentaires et le meilleur post.</p>
+                    </div>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Comment le lire</p>
+                      <p class="chart-info-popover__text">×2,0 : deux fois les impressions d'un post typique de la même année. Chaque post est comparé à son année, ce qui permet de mélanger les années sans que la croissance du compte fausse le résultat.</p>
+                    </div>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Attention à</p>
+                      <p class="chart-info-popover__text">Les filtres de la barre latérale s'appliquent. Une case de moins de 3 posts est entourée de pointillés : c'est une piste, pas une certitude.</p>
+                    </div>
+                  </div>
+                </div>
+                </div>
+                <div class="chart-card__body chart-card__body--table">
+                  <div class="table-wrapper" id="hum-cats"></div>
+                </div>
+              </div>
+              <div class="chart-card chart-card--wide">
+                <div class="chart-card__header">
+                  <div>
+                    <p class="chart-card__label">Avec quels thèmes</p>
+                    <h3 class="chart-card__title">Les visages marchent-ils mieux avec certains sujets ?</h3>
+                    <p class="chart-card__desc">Chaque case : le score × des posts de ce thème et de cette catégorie.</p>
+                  </div>
+                <div class="chart-info-wrapper">
+                  <button class="chart-info-btn" type="button" aria-label="Comment lire : Les visages marchent-ils mieux avec certains sujets ?">
+                    <i data-lucide="info" aria-hidden="true"></i>
+                  </button>
+                  <div class="chart-info-popover" role="tooltip">
+                    <p class="chart-info-popover__title">Comment lire ce bloc</p>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Ce que ça montre</p>
+                      <p class="chart-info-popover__text">Pour chaque thème (lignes) et chaque catégorie de personnes (colonnes) : la médiane des scores × des posts.</p>
+                    </div>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Comment le lire</p>
+                      <p class="chart-info-popover__text">Compare les cases d'une même ligne : elles disent si, pour ce sujet, montrer des personnes aide ou non. ×2,0 : deux fois les impressions d'un post typique de la même année. Chaque post est comparé à son année, ce qui permet de mélanger les années sans que la croissance du compte fausse le résultat.</p>
+                    </div>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Attention à</p>
+                      <p class="chart-info-popover__text">Les filtres de la barre latérale s'appliquent. Une case de moins de 3 posts est entourée de pointillés : c'est une piste, pas une certitude.</p>
+                    </div>
+                  </div>
+                </div>
+                </div>
+                <div class="chart-card__body chart-card__body--table">
+                  <div class="table-wrapper" id="hum-themes"></div>
+                </div>
+              </div>
+              <div class="chart-card chart-card--wide">
+                <div class="chart-card__header">
+                  <div>
+                    <p class="chart-card__label">Avec quels formats</p>
+                    <h3 class="chart-card__title">Et avec quels formats ?</h3>
+                    <p class="chart-card__desc">Même lecture que ci-dessus, par format (image, vidéo, carrousel…).</p>
+                  </div>
+                <div class="chart-info-wrapper">
+                  <button class="chart-info-btn" type="button" aria-label="Comment lire : Et avec quels formats ?">
+                    <i data-lucide="info" aria-hidden="true"></i>
+                  </button>
+                  <div class="chart-info-popover" role="tooltip">
+                    <p class="chart-info-popover__title">Comment lire ce bloc</p>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Ce que ça montre</p>
+                      <p class="chart-info-popover__text">Pour chaque format (lignes) et chaque catégorie de personnes (colonnes) : la médiane des scores × des posts.</p>
+                    </div>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Comment le lire</p>
+                      <p class="chart-info-popover__text">Compare les cases d'une même ligne. ×2,0 : deux fois les impressions d'un post typique de la même année. Chaque post est comparé à son année, ce qui permet de mélanger les années sans que la croissance du compte fausse le résultat.</p>
+                    </div>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Attention à</p>
+                      <p class="chart-info-popover__text">Les filtres de la barre latérale s'appliquent. Une case de moins de 3 posts est entourée de pointillés : c'est une piste, pas une certitude.</p>
+                    </div>
+                  </div>
+                </div>
+                </div>
+                <div class="chart-card__body chart-card__body--table">
+                  <div class="table-wrapper" id="hum-formats"></div>
+                </div>
+              </div>
+              <div class="chart-card chart-card--wide">
+                <div class="chart-card__header">
+                  <div>
+                    <p class="chart-card__label">Année par année</p>
+                    <h3 class="chart-card__title">Montres-tu plus de monde qu'avant ?</h3>
+                    <p class="chart-card__desc">La part de tes posts dans chaque catégorie, année par année.</p>
+                  </div>
+                <div class="chart-info-wrapper">
+                  <button class="chart-info-btn" type="button" aria-label="Comment lire : Montres-tu plus de monde qu&#x27;avant ?">
+                    <i data-lucide="info" aria-hidden="true"></i>
+                  </button>
+                  <div class="chart-info-popover" role="tooltip">
+                    <p class="chart-info-popover__title">Comment lire ce bloc</p>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Ce que ça montre</p>
+                      <p class="chart-info-popover__text">Pour chaque année : la répartition des posts entre Aucun, Portrait, Duo et Groupe, en pourcentage.</p>
+                    </div>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Comment le lire</p>
+                      <p class="chart-info-popover__text">Une barre qui grossit d'année en année veut dire que tu publies plus souvent ce type de post.</p>
+                    </div>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Attention à</p>
+                      <p class="chart-info-popover__text">Les années sans la colonne « Humain » remplie n'apparaissent pas. Une année avec peu de posts bouge beaucoup pour un seul post.</p>
+                    </div>
+                  </div>
+                </div>
+                </div>
+                <div class="chart-card__body">
+                  <canvas id="chart-hum-years" aria-label="Part des posts par catégorie de personnes visibles, année par année"></canvas>
+                </div>
+              </div>
+              <div class="chart-card chart-card--wide">
+                <div class="chart-card__header">
+                  <div>
+                    <p class="chart-card__label">Exemples</p>
+                    <h3 class="chart-card__title">Les meilleurs posts de chaque catégorie</h3>
+                    <p class="chart-card__desc">Les trois posts les plus vus de chaque catégorie, par rapport au post typique de leur année.</p>
+                  </div>
+                <div class="chart-info-wrapper">
+                  <button class="chart-info-btn" type="button" aria-label="Comment lire : Les meilleurs posts de chaque catégorie">
+                    <i data-lucide="info" aria-hidden="true"></i>
+                  </button>
+                  <div class="chart-info-popover" role="tooltip">
+                    <p class="chart-info-popover__title">Comment lire ce bloc</p>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Ce que ça montre</p>
+                      <p class="chart-info-popover__text">Pour chaque catégorie : les trois posts au meilleur score ×, avec leur thème, leur format et leur pays.</p>
+                    </div>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Comment le lire</p>
+                      <p class="chart-info-popover__text">Ces exemples servent de modèles concrets pour les prochains posts : ce qui a marché, avec qui, sur quel sujet.</p>
+                    </div>
+                    <div class="chart-info-popover__section">
+                      <p class="chart-info-popover__section-label">Attention à</p>
+                      <p class="chart-info-popover__text">Un très bon post peut tenir à son contexte (salon, annonce) autant qu'aux personnes visibles.</p>
+                    </div>
+                  </div>
+                </div>
+                </div>
+                <div class="chart-card__body">
+                  <div id="hum-examples"></div>
+                </div>
+              </div>
+            </section>
+          </div><!-- /#ct-humains -->
 
 
         </div><!-- /#panel-compare-themes -->
@@ -2686,12 +2867,12 @@
             <h3 class="glossary__group-title">Engagement</h3>
             <dl class="glossary__list">
               <div class="glossary__item">
-                <dt>Taux d'engagement</dt>
-                <dd>Définition LinkedIn : clics, réactions, commentaires, republications et abonnés gagnés, divisés par les impressions.</dd>
+                <dt>Taux d'engagement (LinkedIn)</dt>
+                <dd>Définition LinkedIn : clics, réactions, commentaires, republications et abonnés gagnés, divisés par les impressions. Chaque page tournée d'un carrousel compte comme un clic : ce taux gonfle les carrousels. Il n'est affiché qu'en repère.</dd>
               </div>
               <div class="glossary__item">
                 <dt>Engagement hors clics</dt>
-                <dd>Réactions, commentaires et republications ÷ impressions. Il isole l'adhésion (réagir, commenter, partager) de la simple curiosité (cliquer).</dd>
+                <dd>Réactions, commentaires et republications ÷ impressions. C'est l'engagement utilisé partout dans le tableau de bord : il mesure l'adhésion (réagir, commenter, partager) sans la simple curiosité (cliquer, faire défiler un carrousel).</dd>
               </div>
               <div class="glossary__item">
                 <dt>Taux de clics</dt>
